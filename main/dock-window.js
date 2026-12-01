@@ -250,15 +250,6 @@ function createDockWindow(display, state) {
     // Windows: si acá bajamos la ventana de capa o la colapsamos, el tour se va
     // detrás del resto y el usuario nunca lo ve.
     if (state.onboardingActive) return;
-    // La ventana ocupa toda la pantalla y es transparente. Con always-on-top,
-    // el modal de un documento queda pintado encima de las otras apps.
-    if (state.isExpanded || state.docModalOpen) {
-      try {
-        win.setAlwaysOnTop(false);
-      } catch {
-        /* noop */
-      }
-    }
     // Durante el drag nativo de un archivo, soltar sobre WhatsApp/mail enfoca
     // esa ventana. Si cerramos el panel acá, el HWND fullscreen se reacomoda
     // en medio de DoDragDrop y el drop se pierde.
@@ -268,7 +259,21 @@ function createDockWindow(display, state) {
       /* noop */
     }
     if (state.gestureCoachOpen) return;
-    if (state.dockBlurIgnoreUntil && Date.now() < state.dockBlurIgnoreUntil) return;
+    // El atajo acaba de abrir la home: Windows devuelve el foco a la app de
+    // adelante y este blur no tiene que hundir la ventana ni cerrarla.
+    if (state.dockBlurIgnoreUntil && Date.now() < state.dockBlurIgnoreUntil) {
+      if (state.isExpanded) restoreDockLayer();
+      return;
+    }
+    // La ventana ocupa toda la pantalla y es transparente. Con always-on-top,
+    // el modal de un documento queda pintado encima de las otras apps.
+    if (state.isExpanded || state.docModalOpen) {
+      try {
+        win.setAlwaysOnTop(false);
+      } catch {
+        /* noop */
+      }
+    }
     if (!state.isExpanded) return;
     cancelBlurCollapse();
     blurCollapseTimer = setTimeout(() => {

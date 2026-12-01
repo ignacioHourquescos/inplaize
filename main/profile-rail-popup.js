@@ -11,7 +11,7 @@ const { brandWindow } = require('./app-identity');
 
 let ipcReady = false;
 
-/** @type {{ win: Electron.BrowserWindow, resolve: (id: unknown) => void, settled: boolean, payload: object } | null} */
+/** @type {{ win: Electron.BrowserWindow, resolve: (id: unknown) => void, settled: boolean, payload: object, onReorder: ((keys: string[]) => void) | null, holdBlurUntil: number } | null} */
 let active = null;
 
 function ensureIpc() {
@@ -41,6 +41,23 @@ function ensureIpc() {
     if (!active || event.sender !== active.win.webContents) return;
     settle(id);
   });
+
+  ipcMain.on('profile-rail-popup-hold', (event) => {
+    if (!active || event.sender !== active.win.webContents) return;
+    active.holdBlurUntil = Date.now() + 800;
+  });
+
+  ipcMain.on('profile-rail-popup-reorder', (event, keys) => {
+    if (!active || event.sender !== active.win.webContents) return;
+    active.holdBlurUntil = Date.now() + 400;
+    const list = Array.isArray(keys) ? keys.map((key) => String(key || '')).filter(Boolean) : [];
+    if (!list.length || typeof active.onReorder !== 'function') return;
+    try {
+      active.onReorder(list);
+    } catch {
+      /* el orden queda en el menú aunque el guardado falle */
+    }
+  });
 }
 
 function settle(id) {
@@ -64,9 +81,10 @@ function settle(id) {
  *   width?: number,
  *   items?: Array<{ id?: number, label?: string, detail?: string, icon?: string, shown?: boolean, active?: boolean }>,
  * }} payload
+ * @param {(keys: string[]) => void} [onReorder]
  * @returns {Promise<unknown>}
  */
-function showProfileRailPopup(host, payload) {
+function showProfileRailPopup(host, payload, onReorder) {
   ensureIpc();
   if (!host || host.isDestroyed()) return Promise.resolve(null);
   if (active) settle(null);
@@ -79,7 +97,7 @@ function showProfileRailPopup(host, payload) {
   const width = Math.max(180, Math.min(content.width, Math.round(Number(payload.width) || 280)));
   const x = content.x + Math.max(0, Math.round(Number(payload.x) || 0));
   const y = content.y + Math.max(0, Math.round(Number(payload.y) || 0));
-  const guessH = Math.min(360, 16 + items.length * 52);
+  const guessH = Math.min(360, 78 + items.length * 52);
 
   return new Promise((resolve) => {
     const win = new BrowserWindow({
@@ -111,10 +129,25 @@ function showProfileRailPopup(host, payload) {
       win,
       resolve,
       settled: false,
-      payload: { items },
+      payload: {
+        items,
+        uiTheme: typeof payload.uiTheme === 'string' ? payload.uiTheme : '',
+        canvasTheme: typeof payload.canvasTheme === 'string' ? payload.canvasTheme : '',
+        colorTheme: typeof payload.colorTheme === 'string' ? payload.colorTheme : '',
+      },
+      onReorder: typeof onReorder === 'function' ? onReorder : null,
+      holdBlurUntil: 0,
     };
 
-    win.on('blur', () => settle(null));
+    const closeIfStillBlurred = () => {
+      if (!active || active.win !== win || win.isDestroyed()) return;
+      if (win.isFocused()) return;
+      settle(null);
+    };
+    win.on('blur', () => {
+      const wait = active && active.holdBlurUntil > Date.now() ? active.holdBlurUntil - Date.now() + 40 : 60;
+      setTimeout(closeIfStillBlurred, wait);
+    });
     win.on('closed', () => {
       if (active && active.win === win) settle(null);
     });

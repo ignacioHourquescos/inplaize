@@ -9,6 +9,10 @@
   --ud-chrome-strip-h: 58px;
   /* Fila de búsqueda / dirección. Debe coincidir con DETACHED_TABSTRIP_H. */
   --ud-chrome-search-h: 48px;
+  /* Vista clásica: pestañas arriba, dirección abajo. Deben coincidir con DETACHED_TABS_ROW_H y DETACHED_URL_ROW_H. */
+  --ud-chrome-tabs-row-h: 40px;
+  --ud-chrome-url-row-h: 48px;
+  --ud-chrome-stack-h: calc(var(--ud-chrome-tabs-row-h) + var(--ud-chrome-url-row-h));
   --ud-chrome-strip-pad-y: 8px;
   --ud-chrome-strip-pad-x: 8px;
   --ud-chrome-strip-gap: 6px;
@@ -787,6 +791,110 @@ html[data-dock-layout='topbar'] #shortcuts-container > .strip-end-actions,
   transition: transform 0.14s ease-out, opacity 0.14s ease-out;
 }
 
+/* Segunda fase del hold: seguir apretado pasa de "Cerrar" a "Mover". */
+.strip-drag-close-pill.is-arrange {
+  background: linear-gradient(
+    90deg,
+    rgba(124, 108, 255, calc(0.88 + var(--press-progress, 0) * 0.12)),
+    rgba(99, 84, 230, calc(0.8 + var(--press-progress, 0) * 0.2))
+  );
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(124, 108, 255, 0.4);
+}
+
+/* Arrastre para reordenar. El tachito vive justo debajo de la barra. */
+html.is-strip-arranging .shell-shortcut-item[data-shortcut-id] {
+  cursor: grab;
+}
+
+html.is-shortcut-reordering,
+html.is-shortcut-reordering * {
+  cursor: grabbing !important;
+}
+
+html.is-shortcut-reordering .shell-top,
+html.is-shortcut-reordering .shortcut-strip,
+html.is-shortcut-reordering #sidebar-chrome,
+html.is-shortcut-reordering #shortcuts-container {
+  -webkit-app-region: no-drag !important;
+}
+
+html.is-strip-arranging .shell-shortcut-item[data-shortcut-id]:not(.reorder-ghost):not(.strip-add-shortcut) {
+  border: 1px dashed var(--ud-chrome-edit-border, rgba(124, 108, 255, 0.85)) !important;
+  opacity: 1 !important;
+}
+
+html.is-strip-arranging .shell-shortcut-icon-wrap,
+.reorder-ghost .shell-shortcut-icon-wrap {
+  filter: none !important;
+}
+
+.reorder-ghost.shell-shortcut-item {
+  position: fixed;
+  z-index: 2147483001;
+  pointer-events: none;
+  margin: 0 !important;
+  opacity: 1 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ud-chrome-strip-bg, #fff);
+  border: 1px solid var(--ud-chrome-edit-tab, #7c6cff) !important;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+  transform: scale(1.06);
+}
+
+.shell-shortcut-item.reorder-placeholder,
+.shell-shortcut-cell.reorder-placeholder .shell-shortcut-item {
+  opacity: 0.35 !important;
+}
+
+.strip-trash-drop {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--ud-chrome-strip-bg, #fff) 82%, #ef4444 18%);
+  color: #dc2626;
+  border-bottom: 1px solid rgba(220, 38, 38, 0.28);
+  box-shadow: inset 0 1px 0 rgba(220, 38, 38, 0.2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+.strip-trash-drop[hidden] {
+  display: none !important;
+}
+
+.strip-trash-drop-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: rgba(220, 38, 38, 0.12);
+}
+
+.strip-trash-drop.is-armed {
+  background: #ef4444;
+  color: #fff;
+  border-bottom-color: transparent;
+}
+
+.strip-trash-drop.is-armed .strip-trash-drop-icon {
+  background: rgba(255, 255, 255, 0.18);
+}
+
 /* ==========================================================================
    MODO FOCO
    ========================================================================== */
@@ -977,7 +1085,9 @@ html.focus-mode-active .shell-top::before {
   opacity: 0.48;
 }
 
-/* Misma columna que la dirección: los perfiles quedan a la izquierda y el resto, hasta esa línea, vacío. */
+/* Misma columna que la dirección: los perfiles quedan a la izquierda y el resto, hasta esa línea, vacío.
+   El fondo es el de la franja (no transparente): si no, Electron trata el hueco como zona de arrastre
+   y el clic solo cae en el dibujo de inplaize. */
 .strip-url-cluster {
   display: flex;
   flex: 0 0 var(--ud-url-col) !important;
@@ -991,6 +1101,8 @@ html.focus-mode-active .shell-top::before {
   gap: var(--ud-chrome-strip-gap);
   box-sizing: border-box;
   overflow: visible;
+  background: var(--ud-chrome-strip-bg);
+  cursor: pointer;
   -webkit-app-region: no-drag;
 }
 
@@ -1009,6 +1121,7 @@ html[data-profiles-edit='on'] .strip-url-cluster {
   flex-wrap: nowrap !important;
   align-items: center !important;
   align-self: stretch;
+  position: relative;
   gap: var(--ud-chrome-strip-gap);
   width: auto;
   min-width: 0;
@@ -1019,7 +1132,8 @@ html[data-profiles-edit='on'] .strip-url-cluster {
 }
 
 html[data-loose-nav='on'] .strip-leading,
-body:has(#shortcut-browser.is-search-revealed:not([hidden]):not(.is-search-idle)) .strip-leading {
+body:has(#shortcut-browser.is-search-revealed:not([hidden]):not(.is-search-idle)) .strip-leading,
+body:has(#shortcut-browser.is-search-revealed:not([hidden]).is-tabs-forced) .strip-leading {
   overflow: visible;
 }
 
@@ -1029,6 +1143,8 @@ body:has(#shortcut-browser.is-search-revealed:not([hidden]):not(.is-search-idle)
   max-width: none;
   min-width: 0;
   overflow: visible;
+  opacity: 1;
+  transition: opacity 80ms ease;
 }
 
 html[data-dock-layout='topbar'] .strip-leading > .loose-nav-accounts {
@@ -1053,15 +1169,24 @@ html[data-dock-layout='topbar'] .strip-leading > .loose-nav-accounts {
   max-width: none !important;
 }
 
+/* 0 = recuadro de la lupa. 1 = ese mismo trazo ya es el borde del input. */
+@property --search-open {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 /* Perfil principal + lupa. Cerrada es el icono; abierta crece un input en la misma fila. */
 .strip-profile-search {
+  --search-open: 0;
   flex: 0 0 auto;
   align-self: center;
   display: flex;
   align-items: center;
   gap: var(--ud-chrome-strip-gap);
-  width: max-content;
-  min-width: 0;
+  /* El hueco cerrado queda fijo: el campo abierto se dibuja encima y no empuja a los otros perfiles. */
+  width: calc(var(--ud-chrome-icon, 40px) * 2);
+  min-width: calc(var(--ud-chrome-icon, 40px) * 2);
   height: var(--ud-chrome-icon, 40px);
   margin: 0;
   padding: 0;
@@ -1070,6 +1195,25 @@ html[data-dock-layout='topbar'] .strip-leading > .loose-nav-accounts {
   background: transparent;
   color: var(--ud-chrome-text, #e8e8ef);
   -webkit-app-region: no-drag;
+  /* Al cerrar (Enter) vuelve más rápido que al abrir. */
+  transition: --search-open 80ms cubic-bezier(0.33, 0.05, 0.15, 1);
+}
+
+.strip-profile-search.is-open {
+  --search-open: 1;
+  transition: --search-open 180ms cubic-bezier(0.33, 0.05, 0.15, 1);
+}
+
+/* Los otros perfiles se apagan en su sitio. El campo les pasa por encima. */
+.strip-leading:has(.strip-profile-search.is-expanded) > .loose-nav-accounts {
+  position: relative;
+  z-index: 1;
+}
+
+.strip-leading:has(.strip-profile-search.is-open) > .loose-nav-accounts {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
 }
 
 .strip-profile-search[hidden],
@@ -1129,6 +1273,7 @@ html[data-bar-sprout] .strip-profile-search.is-open .strip-profile-search-avatar
   color: inherit;
   cursor: pointer;
   position: relative;
+  z-index: 1;
   overflow: visible;
   outline: none;
   -webkit-app-region: no-drag;
@@ -1152,40 +1297,165 @@ html[data-bar-sprout] .strip-profile-search.is-open .strip-profile-search-avatar
   height: 15px;
   display: block;
   pointer-events: none;
+  transition:
+    opacity 80ms ease,
+    transform 80ms cubic-bezier(0.33, 0.05, 0.15, 1);
 }
 
-/* La lupa es el primer icono, el texto crece en el medio y el perfil queda a la derecha, adentro del borde. */
+/* Abierta, la lupa pasa a ser la cruz para cerrar. Un margen la separa del borde izquierdo. */
+.strip-profile-search-icon-x {
+  position: absolute;
+  left: calc(50% + 3px);
+  top: 50%;
+  z-index: 1;
+  width: 13px;
+  height: 13px;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.7) rotate(-40deg);
+}
+
+/* Fondito redondo detrás de la cruz, alineado con ella. */
+.strip-profile-search-lupa .strip-search-mark::after {
+  content: '';
+  position: absolute;
+  left: calc(50% + 3px);
+  top: 50%;
+  z-index: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0.7);
+  background: color-mix(in srgb, var(--ud-chrome-text, #e8e8ef) 16%, transparent);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 3px 6px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 80ms ease,
+    transform 80ms cubic-bezier(0.33, 0.05, 0.15, 1);
+}
+
+.strip-profile-search.is-open .strip-profile-search-lupa .strip-search-mark::after {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+  transition:
+    opacity 140ms ease,
+    transform 140ms cubic-bezier(0.33, 0.05, 0.15, 1);
+}
+
+.strip-profile-search-icon-x path {
+  stroke-width: 1.7;
+}
+
+.strip-profile-search.is-open .strip-profile-search-icon {
+  transition:
+    opacity 140ms ease,
+    transform 140ms cubic-bezier(0.33, 0.05, 0.15, 1);
+}
+
+.strip-profile-search.is-open .strip-profile-search-lupa .strip-profile-search-icon:not(.strip-profile-search-icon-x) {
+  opacity: 0;
+  transform: scale(0.7) rotate(40deg);
+}
+
+.strip-profile-search.is-open .strip-profile-search-icon-x {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+
+/* La lupa es el primer icono, el texto crece en el medio y el perfil queda a la derecha.
+   El borde no es otro marco: es el recuadro de la lupa, que se estira hasta el input. */
 .strip-profile-search-field {
+  /* Borde izquierdo del recuadro de la lupa: no se mueve al abrir. */
+  --search-frame-inset: calc((var(--ud-chrome-icon, 40px) - var(--ud-chrome-home-mark, 26px)) / 2);
+  /* El trazo abierto frena antes del chevron, que pisa el borde de la columna. */
+  --search-end-gap: calc(var(--ud-chrome-strip-gap) + (var(--ud-chrome-split, 26px) / 2));
   flex: 0 0 auto;
   display: flex;
   align-items: center;
+  position: relative;
   width: calc(var(--ud-chrome-icon, 40px) * 2);
   height: var(--ud-chrome-icon, 40px);
   box-sizing: border-box;
   padding: 0;
-  border: 0 solid transparent;
-  border-radius: 12px;
+  border: none;
+  border-radius: calc(8px + 12px * var(--search-open));
   background: transparent;
   overflow: hidden;
-  transition: width 180ms ease, border-color 180ms ease, background 180ms ease, padding 180ms ease;
+  transition:
+    width 80ms cubic-bezier(0.33, 0.05, 0.15, 1),
+    padding 80ms cubic-bezier(0.33, 0.05, 0.15, 1);
+}
+
+.strip-profile-search-field::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+  left: var(--search-frame-inset);
+  top: calc(var(--search-frame-inset) * (1 - var(--search-open)));
+  width: calc(100% - ((var(--ud-chrome-icon, 40px) * 2) - var(--ud-chrome-home-mark, 26px)) + (((var(--ud-chrome-icon, 40px) * 2) - var(--search-frame-inset) - var(--ud-chrome-home-mark, 26px)) * var(--search-open)));
+  height: calc(var(--ud-chrome-home-mark, 26px) + (var(--ud-chrome-icon, 40px) - var(--ud-chrome-home-mark, 26px)) * var(--search-open));
+  border-style: solid;
+  border-width: 1.5px;
+  border-color: var(--ud-chrome-text, #e8e8ef);
+  /* Cerrado: cuadrado redondeado. Abierto (40px): cápsula, radio = mitad del alto. */
+  border-radius: calc(8px + 12px * var(--search-open));
+  /* Oscuro: un poco más claro que la barra. El claro se ajusta abajo. */
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--ud-chrome-strip-bg, #121216) 84%, #fff) calc(var(--search-open) * 100%),
+    transparent
+  );
+}
+
+html[data-canvas-theme='light'] .strip-profile-search-field::before {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--ud-chrome-strip-bg, #ffffff) 90%, #000) calc(var(--search-open) * 100%),
+    transparent
+  );
 }
 
 .strip-profile-search.is-open .strip-profile-search-field {
-  width: 248px;
   padding-right: 8px;
-  border-width: 1px;
-  border-color: var(--key-line);
-  background: var(--ud-chrome-strip-bg, #121216);
+  border-radius: calc(8px + 12px * var(--search-open));
 }
 
 .strip-profile-search:not(.is-open) .strip-profile-search-field {
   width: calc(var(--ud-chrome-icon, 40px) * 2);
   max-width: calc(var(--ud-chrome-icon, 40px) * 2);
   padding: 0;
-  border-width: 0;
-  border-color: transparent;
-  background: transparent;
   overflow: visible;
+}
+
+/* Cubre la columna. El ancho sigue a --search-open, así el trazo y el perfil llegan juntos. */
+.strip-profile-search.is-expanded .strip-profile-search-field {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  bottom: auto;
+  z-index: 3;
+  height: var(--ud-chrome-icon, 40px);
+  margin: 0;
+  transform: translateY(-50%);
+  max-width: none;
+  overflow: hidden;
+  width: calc(
+    (var(--ud-chrome-icon, 40px) * 2)
+    + (100% - (var(--ud-chrome-icon, 40px) * 2) - var(--search-end-gap)) * var(--search-open)
+  );
+  transition: padding 80ms cubic-bezier(0.33, 0.05, 0.15, 1);
+}
+
+.strip-profile-search:not(.is-open) .strip-profile-search-field:has(.strip-profile-search-lupa:hover)::before {
+  filter: brightness(1.08);
+}
+
+.strip-profile-search:not(.is-open) .strip-profile-search-field:has(.strip-profile-search-lupa:active)::before {
+  transform: scale(0.94);
 }
 
 .strip-profile-search:not(.is-open) .strip-profile-search-input {
@@ -1199,6 +1469,8 @@ html[data-bar-sprout] .strip-profile-search.is-open .strip-profile-search-avatar
 }
 
 .strip-profile-search-input {
+  position: relative;
+  z-index: 1;
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
@@ -1208,9 +1480,16 @@ html[data-bar-sprout] .strip-profile-search.is-open .strip-profile-search-avatar
   outline: none;
   background: transparent;
   color: inherit;
-  font: inherit;
-  font-size: 13px;
+  font-family: 'IBM Plex Sans', 'Segoe UI', sans-serif;
+  font-size: 15px;
+  font-weight: 400;
+  opacity: 1;
+  transition: opacity 50ms ease;
   -webkit-app-region: no-drag;
+}
+
+.strip-profile-search.is-open .strip-profile-search-input {
+  transition: opacity 100ms ease;
 }
 
 .strip-profile-search-input::placeholder {
@@ -1303,6 +1582,23 @@ html[data-bar-sprout] .strip-profile-search.is-open .strip-profile-search-avatar
 
 html[data-canvas-theme='light'] .strip-search-mark {
   color: #fff;
+}
+
+/* El trazo vive en .strip-profile-search-field::before y crece hasta el input.
+   Acá queda solo la lupa, sin un segundo recuadro. */
+.strip-profile-search-lupa .strip-search-mark,
+html[data-canvas-theme='light'] .strip-profile-search-lupa .strip-search-mark {
+  box-sizing: border-box;
+  width: var(--ud-chrome-home-mark, 26px);
+  height: var(--ud-chrome-home-mark, 26px);
+  min-width: var(--ud-chrome-home-mark, 26px);
+  min-height: var(--ud-chrome-home-mark, 26px);
+  border-radius: 8px;
+  color: var(--ud-chrome-text);
+  background: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
 }
 
 #strip-search .strip-search-mark,
@@ -1718,10 +2014,46 @@ html[data-profile-lupa='on'] .shell-shortcut-item.is-active:not(.dock-home-strip
   }
 }
 
+.profile-rail-slot {
+  margin: 0 0 8px;
+  padding: 8px 6px 4px;
+  border: 1px dashed color-mix(in srgb, var(--ud-chrome-text) 38%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ud-chrome-text) 5%, transparent);
+}
+
+.profile-rail-menu.is-reordering .profile-rail-slot,
+.profile-rail-slot.is-hot {
+  border-color: color-mix(in srgb, var(--ud-chrome-text) 72%, transparent);
+  background: color-mix(in srgb, var(--ud-chrome-text) 10%, transparent);
+}
+
+.profile-rail-slot-kicker,
+.profile-rail-slot-hint {
+  display: block;
+  padding: 0 6px;
+}
+
+.profile-rail-slot-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ud-chrome-text);
+}
+
+.profile-rail-slot-hint {
+  margin: 2px 0 6px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--ud-chrome-seg-muted);
+}
+
 .profile-rail-menu-item {
   display: flex;
   align-items: center;
   gap: 10px;
+  box-sizing: border-box;
   width: 100%;
   margin: 0;
   padding: 6px 8px;
@@ -1732,12 +2064,42 @@ html[data-profile-lupa='on'] .shell-shortcut-item.is-active:not(.dock-home-strip
   font: inherit;
   font-size: 13px;
   text-align: left;
-  cursor: pointer;
+  cursor: grab;
+}
+
+.profile-rail-menu-item.is-default {
+  background: color-mix(in srgb, var(--ud-chrome-text) 8%, transparent);
 }
 
 .profile-rail-menu-item:hover,
-.profile-rail-menu-item.is-active {
+.profile-rail-menu-item.is-active,
+.profile-rail-menu-item.is-default:hover {
   background: var(--ud-chrome-icon-bg-hover);
+}
+
+.profile-rail-menu.is-reordering,
+.profile-rail-menu.is-reordering * {
+  cursor: grabbing;
+}
+
+.profile-rail-menu.is-reordering .profile-rail-menu-arrow,
+.profile-rail-menu.is-reordering .profile-rail-menu-arrow * {
+  cursor: pointer;
+}
+
+.profile-rail-menu-item.is-dragging {
+  opacity: 0.45;
+}
+
+.profile-rail-menu-badge {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--ud-chrome-text);
+  background: color-mix(in srgb, var(--ud-chrome-text) 12%, transparent);
+  border-radius: 999px;
+  padding: 1px 6px;
+  width: fit-content;
 }
 
 .profile-rail-menu-avatar {
@@ -1796,6 +2158,42 @@ html[data-profile-lupa='on'] .shell-shortcut-item.is-active:not(.dock-home-strip
 /* Reserva el hueco a la izquierda aunque no haya tilde, para alinear avatares. */
 .profile-rail-menu-check:empty {
   visibility: hidden;
+}
+
+.profile-rail-menu-arrows {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-left: auto;
+}
+
+.profile-rail-menu-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ud-chrome-seg-muted);
+  cursor: pointer;
+}
+
+.profile-rail-menu-arrow svg {
+  display: block;
+}
+
+.profile-rail-menu-arrow:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ud-chrome-text) 12%, transparent);
+  color: var(--ud-chrome-text);
+}
+
+.profile-rail-menu-arrow:disabled {
+  opacity: 0.28;
+  cursor: default;
 }
 
 /* Arrastre de una pestaña hacia la franja de accesos. */

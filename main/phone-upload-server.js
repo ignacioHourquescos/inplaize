@@ -824,23 +824,21 @@ async function startPhoneUploadServer() {
 
 /**
  * Info para el panel de descargas: URL actual (la IP puede cambiar de red a
- * red, por eso se calcula en cada llamada) y el QR como PNG transparente.
- * @param {string} [qrColor] color secundario del tema (hex o rgb)
+ * red, por eso se calcula en cada llamada) y el QR en blanco y negro.
  * @returns {Promise<{ ok: boolean, url?: string, qrDataUrl?: string, error?: string }>}
  */
-async function getConnectInfo(qrColor) {
+async function getConnectInfo() {
   if (!server) return { ok: false, error: 'SERVER_DOWN' };
   const ip = getLanIp();
   if (!ip) return { ok: false, error: 'NO_LAN' };
   const url = `https://${ip}:${actualPort}/?token=${token}`;
-  const dark = String(qrColor || '').trim() || '#c8f542';
   try {
     const QRCode = require('qrcode');
     const qrDataUrl = await QRCode.toDataURL(url, {
       margin: 0,
       width: 512,
       errorCorrectionLevel: 'M',
-      color: { dark, light: '#00000000' },
+      color: { dark: '#000000', light: '#ffffff' },
     });
     return { ok: true, url, qrDataUrl };
   } catch (err) {

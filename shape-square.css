@@ -1,0 +1,44 @@
+/* Cuadrado: cualquier radio de la app pasa a 0.
+   El dibujo de Configuración (.layout-mock) se conserva para distinguir las dos opciones.
+   :not(#\9) suma especificidad de id y gana a los border-radius !important de la franja. */
+
+html[data-tab-shape='square']:not(#\9):not(#\9) body *:not(.layout-mock):not(.layout-mock *),
+html[data-tab-shape='square']:not(#\9):not(#\9) body *:not(.layout-mock):not(.layout-mock *)::before,
+html[data-tab-shape='square']:not(#\9):not(#\9) body *:not(.layout-mock):not(.layout-mock *)::after {
+  border-radius: 0 !important;
+}
+
+html[data-tab-shape='square']:not(#\9):not(#\9) *::-webkit-scrollbar-thumb,
+html[data-tab-shape='square']:not(#\9):not(#\9) *::-webkit-slider-thumb {
+  border-radius: 0 !important;
+}
+
+/* Con la barra abierta, el icono elegido redondea con un recorte y un arco.
+   En cuadrado ese recorte y ese arco no se dibujan. */
+html[data-tab-shape='square']:not(#\9):not(#\9) :is(
+  [data-bar-sprout] .shell-shortcut-item.is-active,
+  [data-bar-sprout] .loose-nav-account.is-active,
+  [data-profile-lupa='on'] .strip-profile-search-lupa
+) {
+  clip-path: none !important;
+  box-shadow: none !important;
+}
+
+html[data-tab-shape='square']:not(#\9):not(#\9) :is(
+  [data-bar-sprout] .shell-shortcut-item.is-active,
+  [data-bar-sprout] .loose-nav-account.is-active,
+  [data-profile-lupa='on'] .strip-profile-search-lupa
+)::before,
+html[data-tab-shape='square']:not(#\9):not(#\9) :is(
+  [data-bar-sprout] .shell-shortcut-item.is-active,
+  [data-bar-sprout] .loose-nav-account.is-active,
+  [data-profile-lupa='on'] .strip-profile-search-lupa
+)::after {
+  content: none !important;
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: none !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}

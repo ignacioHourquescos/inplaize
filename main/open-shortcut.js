@@ -11,7 +11,7 @@ const {
   broadcastShortcutTitleBadge,
   broadcastOpenWebWindowKeys,
 } = require('./dock-window-bridge');
-const { forceWindowForeground } = require('./window-focus');
+const { focusAppWindow } = require('./window-focus');
 
 /**
  * Ruta absoluta a un icono en disco para `BrowserWindow.setIcon` (PNG/ICO…), o null.
@@ -408,6 +408,15 @@ let lastFocusedSurfaceKind = null;
 
 /** Hasta esta marca, un focus espurio (minimizar el mail, etc.) no pisa la home. */
 let ignoreSurfaceUntil = 0;
+/** Acceso que el usuario acaba de abrir. El focus de la otra ventana no lo pisa. */
+let explicitWebMapKey = '';
+let explicitWebMapKeyUntil = 0;
+
+function pinExplicitWebMapKey(mapKey) {
+  if (!mapKey || typeof mapKey !== 'string') return;
+  explicitWebMapKey = mapKey;
+  explicitWebMapKeyUntil = Date.now() + 700;
+}
 
 function getLastFocusedChromeWindow() {
   if (!lastFocusedWebMapKey) return null;
@@ -419,6 +428,7 @@ function getLastFocusedChromeWindow() {
 function setLastFocusedWebMapKey(mapKey) {
   if (!mapKey || typeof mapKey !== 'string') return;
   if (Date.now() < ignoreSurfaceUntil) return;
+  if (explicitWebMapKey && Date.now() < explicitWebMapKeyUntil && mapKey !== explicitWebMapKey) return;
   const changed = lastFocusedWebMapKey !== mapKey;
   lastFocusedWebMapKey = mapKey;
   lastFocusedSurfaceKind = 'web';
@@ -782,7 +792,8 @@ async function openWebShortcut(shortcut) {
     win.__usualDeskShortcut = shortcut;
     const woke = require('./detached-web-frame').wakeHost(win);
     if (win.isFullScreen()) win.setFullScreen(false);
-    forceWindowForeground(win);
+    pinExplicitWebMapKey(mapKey);
+    focusAppWindow(win);
     win.__usualDeskNotificationsMuted = desiredNotificationsMuted;
     const hosted = getHostedWebContents(win);
     if (hosted) hosted.setAudioMuted(desiredAudioMuted);
@@ -801,6 +812,7 @@ async function openWebShortcut(shortcut) {
     session.fromPartition(partition).setUserAgent(chromeLikeUserAgent());
   }
 
+  pinExplicitWebMapKey(mapKey);
   win = await require('./detached-web-frame').createDetachedWebHostWindow(shortcut, mapKey, partition);
 
   win.__usualDeskNotificationsMuted = desiredNotificationsMuted;
@@ -920,6 +932,7 @@ async function openWorkspaceTabsNow(workspace, mapKey) {
     frame.wakeHost(win);
   }
 
+  win.__usualDeskWorkspace = true;
   const state = win.__usualDeskTabState;
   const openings = [];
   for (const member of webs) {
@@ -1016,7 +1029,8 @@ function focusWebWindowByMapKey(mapKey, opts = {}) {
   if (win.isMinimized()) win.restore();
   if (win.isFullScreen()) win.setFullScreen(false);
   if (!win.isMaximized()) win.maximize();
-  forceWindowForeground(win);
+  pinExplicitWebMapKey(mapKey);
+  focusAppWindow(win);
   const hosted = getHostedWebContents(win);
   if (opts && opts.searchBar) {
     const focusShell = () => {

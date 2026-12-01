@@ -11,6 +11,7 @@
   let committing = false;
   /** Tras mandar la búsqueda, un clic sintético no puede volver a abrir el campo. */
   let blockOpenUntil = 0;
+  let expandTimer = 0;
 
   function formEl() {
     return document.getElementById('strip-profile-search');
@@ -28,7 +29,17 @@
     const form = formEl();
     if (!form) return;
     const on = open === true && Date.now() >= blockOpenUntil;
+    window.clearTimeout(expandTimer);
     form.classList.toggle('is-open', on);
+    if (on) {
+      form.classList.add('is-expanded');
+    } else {
+      /* is-expanded sigue el cierre (80ms) para que el trazo vuelva sin saltar. */
+      expandTimer = window.setTimeout(() => {
+        const current = formEl();
+        if (current && !current.classList.contains('is-open')) current.classList.remove('is-expanded');
+      }, 110);
+    }
     const lupa = lupaEl(form);
     if (lupa) {
       const label = on ? 'Cerrar búsqueda' : 'Buscar con el perfil principal';

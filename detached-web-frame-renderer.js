@@ -150,13 +150,43 @@ function bindFileDragSpringTarget(btn, shortcutId) {
   });
 }
 
+/** Mismos accesos, en el mismo orden: solo se mueven las clases, sin vaciar la barra. */
+function patchExistingChromeStrip(items) {
+  const buttons = [...strip.querySelectorAll(':scope > .shell-shortcut-cell > .shell-shortcut-item')];
+  if (!items.length || buttons.length !== items.length) return false;
+  for (let i = 0; i < items.length; i += 1) {
+    const btn = buttons[i];
+    const it = items[i];
+    const name = it.name || (it.type === 'app' ? 'Aplicación' : 'Web');
+    if (btn.dataset.shortcutId !== String(it.id)) return false;
+    if ((btn.getAttribute('aria-label') || '') !== name) return false;
+  }
+  for (let i = 0; i < items.length; i += 1) {
+    const btn = buttons[i];
+    const it = items[i];
+    btn.classList.toggle('is-active', !!it.isActive);
+    btn.classList.toggle('is-open', !!it.isOpen);
+    btn.classList.toggle('shell-shortcut-inactive', it.type === 'web' && !it.isOpen);
+    btn.classList.toggle('shell-focus-member', !!it.isFocusMember);
+  }
+  return true;
+}
+
 function renderChrome(payload) {
+  const gestures = window.UsualDeskStripGestures;
+  if (gestures && gestures.deferStripRebuild && gestures.deferStripRebuild(() => renderChrome(payload))) {
+    return;
+  }
   window.UsualDeskWorkspace?.close();
   if (payload && payload.focusMode) {
     applyFocusModeToDom(payload.focusMode);
   }
   const items = payload && Array.isArray(payload.items) ? payload.items : [];
   if (!strip) return;
+  if (patchExistingChromeStrip(items)) {
+    if (stripArrange) stripArrange.paint();
+    return;
+  }
   stripEndActionsEl?.remove();
   strip.innerHTML = '';
   stripHasShortcuts = items.length > 0;
@@ -168,6 +198,7 @@ function renderChrome(payload) {
     strip.appendChild(span);
     appendStripTrailing();
     window.UsualDeskTabPinDrag?.consumePop(strip);
+    if (stripArrange) stripArrange.paint();
     return;
   }
   for (const it of items) {
@@ -218,20 +249,22 @@ function renderChrome(payload) {
         return;
       }
       const addressBar = document.getElementById('shortcut-browser');
-      /* La app fijada no está en la fila: el icono vuelve a su página. */
-      if (it.isActive && !shortcutOnMain && shortcutMainTabId) {
+      /* La clase la actualiza el parche de la barra; el objeto del primer render queda viejo. */
+      const shortcutIsActive = btn.classList.contains('is-active');
+      /* Si el enlace abierto tapó el mail, el icono anclado vuelve a esa página. */
+      if (shortcutIsActive && !shortcutOnMain && shortcutMainTabId) {
         api.frameAction('select-subtab', shortcutMainTabId).catch(() => {});
         return;
       }
-      if (it.isActive && addressBar && addressBar.classList.contains('is-search-idle')) {
+      if (shortcutIsActive && addressBar && addressBar.classList.contains('is-search-idle')) {
         document.getElementById('shortcut-omnibox-input')?.focus();
         return;
       }
-      if (it.isActive && addressBar && !addressBar.hidden && addressBar.classList.contains('is-address-peek')) {
+      if (shortcutIsActive && addressBar && !addressBar.hidden && addressBar.classList.contains('is-address-peek')) {
         api.frameAction('hide-address').catch(() => {});
         return;
       }
-      if (it.isActive && (!addressBar || addressBar.hidden)) {
+      if (shortcutIsActive && (!addressBar || addressBar.hidden)) {
         api.frameAction('reveal-address').catch(() => {});
         return;
       }
@@ -244,29 +277,31 @@ function renderChrome(payload) {
       api.frameAction('activate', it.id);
     });
 
-    if (canClose || canFocusGesture) {
-      const gestures = window.UsualDeskStripGestures;
-      if (gestures && typeof gestures.bindIconStripGestures === 'function') {
-        gestures.bindIconStripGestures(btn, {
-          onClose: canClose
-            ? () => {
-                ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
-                api.frameAction('close-tab', String(it.mapKey));
+    const gestures = window.UsualDeskStripGestures;
+    if (gestures && typeof gestures.bindIconStripGestures === 'function') {
+      gestures.bindIconStripGestures(btn, {
+        onClose: canClose
+          ? () => {
+              ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
+              api.frameAction('close-tab', String(it.mapKey));
+            }
+          : null,
+        onArrange: (point) => {
+          ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
+          if (stripArrange) stripArrange.start(btn, point);
+        },
+        onLongPressFocus: canFocusGesture
+          ? () => {
+              ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
+              if (api.toggleFocusModeMember) {
+                api.toggleFocusModeMember(String(it.id)).catch(() => {});
               }
-            : null,
-          onLongPressFocus: canFocusGesture
-            ? () => {
-                ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
-                if (api.toggleFocusModeMember) {
-                  api.toggleFocusModeMember(String(it.id)).catch(() => {});
-                }
-              }
-            : null,
-          suppressNextActivation: () => {
-            ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
-          },
-        });
-      }
+            }
+          : null,
+        suppressNextActivation: () => {
+          ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
+        },
+      });
     }
 
     if (isWeb) {
@@ -279,11 +314,13 @@ function renderChrome(payload) {
   }
   appendStripTrailing();
   window.UsualDeskTabPinDrag?.consumePop(strip);
+  if (stripArrange) stripArrange.paint();
 }
 
 const stripEndActionsEl = document.getElementById('strip-end-actions');
 let stripHasShortcuts = false;
 let stripEditMode = false;
+let stripArrange = null;
 
 function appendStripTrailing() {
   if (stripEndActionsEl) strip.appendChild(stripEndActionsEl);
@@ -293,13 +330,42 @@ function appendStripTrailing() {
  * A la derecha: solo el lápiz en uso normal; mientras el dock está en modo
  * edición, "+" y a su derecha "listo". Sin accesos, solo el "+".
  */
+function arrangeModeOn() {
+  return !!(stripArrange && stripArrange.isOn());
+}
+
 function syncStripEndActions() {
+  const editing = stripEditMode || arrangeModeOn();
   const addBtn = stripEndActionsEl?.querySelector('#strip-add-new');
   const editBtn = stripEndActionsEl?.querySelector('#strip-edit-toggle');
   const doneBtn = stripEndActionsEl?.querySelector('#strip-edit-done');
-  if (addBtn) addBtn.hidden = stripHasShortcuts && !stripEditMode;
-  if (editBtn) editBtn.hidden = !stripHasShortcuts || stripEditMode;
-  if (doneBtn) doneBtn.hidden = !stripEditMode;
+  if (addBtn) addBtn.hidden = stripHasShortcuts && !editing;
+  if (editBtn) editBtn.hidden = !stripHasShortcuts || editing;
+  if (doneBtn) doneBtn.hidden = !editing;
+}
+
+if (strip && window.UsualDeskStripArrange && window.UsualDeskStripArrange.installHoldArrange) {
+  stripArrange = window.UsualDeskStripArrange.installHoldArrange({
+    strip,
+    onMode() {
+      syncStripEndActions();
+    },
+    onCommit({ ids, deleteId }) {
+      window.__stripRebuild = null;
+      if (!api) return;
+      const order = Array.isArray(ids) ? ids : [];
+      const task = deleteId
+        ? api
+            .reorderShortcuts(order.filter((id) => String(id) !== String(deleteId)))
+            .then(() => api.deleteShortcut(deleteId))
+        : api.reorderShortcuts(order);
+      Promise.resolve(task)
+        .catch(() => {})
+        .then(() => {
+          if (typeof refreshChromeFromMain === 'function') refreshChromeFromMain();
+        });
+    },
+  });
 }
 
 api.onShortcutsEditModeSync?.((on) => {
@@ -322,6 +388,10 @@ let pageNav = { canGoBack: false, canGoForward: false };
 /** El "+" deja la barra vacía: Google carga de fondo hasta que se escribe un enlace. */
 let shortcutBlankAddress = false;
 let shortcutBlankTabId = '';
+/** El usuario salió de la búsqueda (clic en la página, Escape o cerrar la barra). */
+let shortcutBlankDismiss = false;
+/** Veces que devolvemos el foco si la página nueva lo roba al cargar. */
+let shortcutBlankRefocus = 0;
 
 function isShortcutStartPage(url) {
   const value = String(url || '').trim();
@@ -342,6 +412,8 @@ function isShortcutStartPage(url) {
 function forgetShortcutBlankAddress() {
   shortcutBlankAddress = false;
   shortcutBlankTabId = '';
+  shortcutBlankDismiss = false;
+  shortcutBlankRefocus = 0;
 }
 
 function noteShortcutBlankTab(activeId, url, previousId) {
@@ -450,7 +522,15 @@ function syncDetachedBarSproutAttr() {
     return;
   }
   const composingDown = root.classList.contains('is-strip-compose') && root.dataset.urlSlide === 'down';
-  const fromLupa = (!shortcutHasOpenTabs && !shortcutPeekOnly) || composingDown;
+  // El chevron muestra la página del acceso como pestaña: la línea envuelve
+  // el icono igual que con dos. La barra vacía, sin pestaña, sigue en lupa.
+  const mainShownAsTab = !!(
+    chrome
+    && chrome.classList.contains('is-tabs-forced')
+    && !shortcutPeekOnly
+    && !composingDown
+  );
+  const fromLupa = ((!shortcutHasOpenTabs && !shortcutPeekOnly && !mainShownAsTab) || composingDown);
   root.dataset.barSprout = fromLupa ? 'lupa' : 'session';
 }
 
@@ -548,6 +628,11 @@ window.__dockRevealNavBar = () => {
   const open = !chrome.hidden && chrome.classList.contains('is-search-revealed');
   if (open) {
     if (profileLupaCompose) closeDetachedProfileLupa();
+    shortcutBlankDismiss = true;
+    forgetShortcutBlankAddress();
+    if (document.documentElement.classList.contains('is-strip-compose')) {
+      setDetachedStripCompose(false);
+    }
     shortcutNavUserClosed = true;
     setShortcutSearchRevealed(false);
     if (lastDetachedTabsPayload) renderSubTabs(lastDetachedTabsPayload);
@@ -722,9 +807,10 @@ let shortcutOnMain = true;
 let lastDetachedTabsPayload = null;
 
 /**
- * La página del acceso fijado no es una pestaña mientras la barra está cerrada.
- * Al abrir el toggle, esa página es la primera pestaña (WhatsApp, Gmail, etc.).
- * Las que se abrieron aparte siguen a continuación.
+ * Sola, la página del acceso no es una pestaña: ocupa toda la ventana.
+ * En cuanto se abre un enlace, esa página queda primera (el mail, WhatsApp, etc.)
+ * y el enlace sigue a la derecha, para poder volver.
+ * En una colección, cada web guardada es una pestaña: la primera también.
  */
 function renderSubTabs(payload) {
   lastDetachedTabsPayload = payload || { tabs: [] };
@@ -746,7 +832,12 @@ function renderSubTabs(payload) {
     && !addressPeek
     && !profileLupaCompose
   );
-  const listed = showMainAsTab ? [mainTab] : extras;
+  const collectionTabs = !!(payload && payload.workspace) && tabs.length > 1;
+  const listed = collectionTabs
+    ? tabs
+    : (extras.length
+      ? [mainTab, ...extras].filter(Boolean)
+      : (showMainAsTab && mainTab ? [mainTab] : []));
   shortcutHasOpenTabs = !searchIdle;
   shortcutPeekOnly = addressPeek && searchIdle;
   const openingPeek = shortcutPeekOnly && !addressPeekWasOn;
@@ -868,13 +959,21 @@ function bindShortcutBrowserChrome() {
     }
     shortcutBlankAddress = true;
     shortcutBlankTabId = '';
+    shortcutBlankDismiss = false;
+    shortcutBlankRefocus = 0;
     setDetachedStripCompose(true, { origin: 'strip' });
     const field = document.getElementById('shortcut-omnibox-input');
     if (field) {
       field.value = '';
       field.focus();
     }
-    api.frameAction('new-subtab').catch(() => {
+    api.frameAction('new-subtab').then(() => {
+      if (!shortcutBlankAddress || shortcutBlankDismiss) return;
+      const again = document.getElementById('shortcut-omnibox-input');
+      if (!again) return;
+      again.value = '';
+      again.focus();
+    }).catch(() => {
       setDetachedStripCompose(false);
       forgetShortcutBlankAddress();
     });
@@ -970,6 +1069,7 @@ function bindShortcutBrowserChrome() {
     const idleBar = document.getElementById('shortcut-browser');
     if (idleBar && idleBar.classList.contains('is-search-idle')) {
       if (!value) return;
+      forgetShortcutBlankAddress();
       setDetachedStripCompose(false);
       api.frameAction('new-subtab', value).catch(() => {});
       input?.blur();
@@ -979,6 +1079,7 @@ function bindShortcutBrowserChrome() {
     const peek = document.getElementById('shortcut-browser')?.classList.contains('is-address-peek');
     /* Lupa / compose: Enter siempre genera la pestaña y recién ahí muestra el strip. */
     if (composing) {
+      forgetShortcutBlankAddress();
       setDetachedStripCompose(false);
       if (value) api.frameAction('new-subtab', value).catch(() => {});
       input?.blur();
@@ -990,6 +1091,7 @@ function bindShortcutBrowserChrome() {
       input?.blur();
       return;
     }
+    forgetShortcutBlankAddress();
     setDetachedStripCompose(false);
     api.frameAction('new-subtab', value).catch(() => {});
     input?.blur();
@@ -1001,6 +1103,16 @@ function bindShortcutBrowserChrome() {
       if (document.activeElement === input) return;
       if (profileLupaCompose) {
         closeDetachedProfileLupa();
+        return;
+      }
+      const bar = document.getElementById('shortcut-browser');
+      const barOpen = !!(bar && !bar.hidden && bar.classList.contains('is-search-revealed'));
+      /* La página nueva le saca el foco al cargar. La búsqueda sigue a todo el ancho. */
+      if (shortcutBlankAddress && !shortcutBlankDismiss && barOpen && !shortcutNavUserClosed) {
+        if (shortcutBlankRefocus < 4) {
+          shortcutBlankRefocus += 1;
+          input.focus();
+        }
         return;
       }
       if (document.documentElement.classList.contains('is-strip-compose')) {
@@ -1018,6 +1130,8 @@ function bindShortcutBrowserChrome() {
       closeDetachedProfileLupa();
       return;
     }
+    shortcutBlankDismiss = true;
+    forgetShortcutBlankAddress();
     if (document.documentElement.classList.contains('is-strip-compose')) {
       setDetachedStripCompose(false);
     }
@@ -1029,10 +1143,12 @@ function bindShortcutBrowserChrome() {
     setTimeout(() => focusShortcutSearch({ force: true }), 40);
   });
   document.addEventListener('pointerdown', (ev) => {
-    if (!shortcutSearchManualReveal && !profileLupaCompose) return;
     const target = ev.target instanceof Element ? ev.target : null;
     if (!target) return;
-    if (target.closest('#shortcut-browser, #strip-search, #strip-profile-search')) return;
+    const insideBar = target.closest('#shortcut-browser, #strip-search, #strip-profile-search');
+    if (!insideBar && shortcutBlankAddress) shortcutBlankDismiss = true;
+    if (!shortcutSearchManualReveal && !profileLupaCompose) return;
+    if (insideBar) return;
     if (profileLupaCompose) {
       closeDetachedProfileLupa();
       return;
@@ -1248,6 +1364,12 @@ function bindHibernationCover() {
 
 bindHibernationCover();
 
+window.__setPageOpenLoader = function setPageOpenLoader(payload) {
+  const el = document.getElementById('page-open-loader');
+  if (!el) return;
+  el.hidden = !payload;
+};
+
 document.getElementById('strip-add-new')?.addEventListener('click', () => {
   api.openAddShortcut?.().catch(() => {});
 });
@@ -1257,20 +1379,14 @@ document.getElementById('strip-edit-toggle')?.addEventListener('click', () => {
 });
 
 document.getElementById('strip-edit-done')?.addEventListener('click', () => {
-  api.requestExitShortcutEditMode?.().catch(() => {});
+  if (stripArrange && stripArrange.isOn()) stripArrange.exit();
+  if (stripEditMode) api.requestExitShortcutEditMode?.().catch(() => {});
 });
 
 const detachedShellHomeBtn = document.getElementById('shell-home-btn');
 if (detachedShellHomeBtn && window.usualDeskDetached.openDockWelcomeHome) {
   detachedShellHomeBtn.addEventListener('click', () => {
     window.usualDeskDetached.openDockWelcomeHome('todos').catch(() => {});
-  });
-}
-
-const detachedShellDownloadsBtn = document.getElementById('shell-downloads-btn');
-if (detachedShellDownloadsBtn && window.usualDeskDetached.openDockWelcomeHome) {
-  detachedShellDownloadsBtn.addEventListener('click', () => {
-    window.usualDeskDetached.openDockWelcomeHome('downloads').catch(() => {});
   });
 }
 
@@ -1357,3 +1473,21 @@ mountPageMenuButton();
 bindPageCommands();
 bindShellFileDragAcceptance();
 window.UsualDeskShellNavProfiles?.init?.();
+
+function bindDetachedTabChrome() {
+  const chrome = window.InplaizeTabChrome;
+  if (!chrome || !api) return;
+  const apply = (settings) => {
+    if (!settings) return;
+    chrome.apply(settings);
+    api.frameAction('chrome-relayout').catch(() => {});
+  };
+  if (typeof api.getAppSettings === 'function') {
+    api.getAppSettings().then(apply).catch(() => {});
+  }
+  if (typeof api.onAppSettingsChanged === 'function') {
+    api.onAppSettingsChanged(apply);
+  }
+}
+
+bindDetachedTabChrome();

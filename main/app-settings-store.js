@@ -39,6 +39,15 @@ const DEFAULTS = {
   calcThousands: '.',
   calcDecimal: ',',
   calcDecimals: 'auto',
+  /**
+   * Dirección y pestañas.
+   * side = dirección a la izquierda y pestañas a la derecha (misma fila).
+   * stack = pestañas arriba y dirección abajo.
+   * Vale para perfiles y para las ventanas de las aplicaciones.
+   */
+  tabBarLayout: 'side',
+  /** square = sin radio en la interfaz; rounded = conserva las curvas. */
+  tabShape: 'square',
   /** Último día (YYYY-MM-DD) en que se mandó la foto diaria de uso. */
   analyticsInventoryDay: '',
   /** UUID aleatorio de esta instalación: cuenta usuarios reales sin datos personales. */
@@ -97,6 +106,8 @@ function normalize(raw) {
       ? String(places)
       : DEFAULTS.calcDecimals;
   }
+  merged.tabBarLayout = merged.tabBarLayout === 'stack' ? 'stack' : 'side';
+  merged.tabShape = merged.tabShape === 'rounded' ? 'rounded' : 'square';
   if (typeof merged.analyticsInventoryDay !== 'string') {
     merged.analyticsInventoryDay = DEFAULTS.analyticsInventoryDay;
   }

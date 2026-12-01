@@ -841,4 +841,17 @@ async function openEmbeddedApp(shortcut) {
   return true;
 }
 
-module.exports = { openEmbeddedApp, suspendOnHost, EMBED_CHROME_DIP };
+/** Recoloca las apps embebidas cuando cambia el alto de la barra. */
+function refitOpenGuests() {
+  for (const session of sessions.values()) {
+    if (!session || !session.win || session.win.isDestroyed()) continue;
+    if (session.suspended || session.detached) continue;
+    try {
+      fitGuest(session, false);
+    } catch {
+      /* el invitado puede estar cerrándose */
+    }
+  }
+}
+
+module.exports = { openEmbeddedApp, suspendOnHost, refitOpenGuests, EMBED_CHROME_DIP };

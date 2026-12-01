@@ -255,6 +255,7 @@ function buildStatePayload() {
       label: labelOf(fallback),
       avatar: browseProfiles.avatarFor(fallback),
     },
+    profileOrder: browseProfiles.profileOrder(),
   };
 }
 
@@ -1475,12 +1476,50 @@ async function removeProfile(payload) {
   return true;
 }
 
-/** @param {unknown} partitions orden nuevo del riel */
-function reorderProfiles(partitions) {
-  const list = Array.isArray(partitions) ? partitions.filter((x) => typeof x === 'string' && x) : [];
-  browseProfiles.setProfileOrder(list);
+/**
+ * Orden del listado. La primera clave con partition queda como perfil de la
+ * búsqueda. `chrome:<directorio>` en el primer lugar se importa y pasa a serlo.
+ * @param {unknown} keys
+ */
+async function reorderProfiles(keys) {
+  const list = Array.isArray(keys) ? keys.map((x) => String(x || '')).filter(Boolean) : [];
+  if (!list.length) return false;
+  let consumedChrome = '';
+  if (list[0].startsWith('chrome:')) {
+    consumedChrome = list[0];
+    const directory = list[0].slice('chrome:'.length);
+    const partition = await resolveAccountTarget({ chromeDirectory: directory });
+    if (partition) list[0] = partition;
+  }
+  const seen = new Set();
+  const cleaned = [];
+  for (const key of list) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push(key);
+  }
+  for (const key of browseProfiles.profileOrder()) {
+    if (typeof key === 'string' && key.startsWith('chrome:') && key !== consumedChrome && !seen.has(key)) {
+      seen.add(key);
+      cleaned.push(key);
+    }
+  }
+  browseProfiles.setProfileOrder(cleaned);
+  const first = cleaned[0];
+  if (first && !first.startsWith('chrome:')) browseProfiles.setDefaultPartition(first);
+  profilesCache = null;
   broadcastState();
   return true;
+}
+
+/** Deja `partition` primera en el orden, que es el perfil de la búsqueda. */
+function pinProfileFirst(partition, chromeDirectory) {
+  if (!partition) return;
+  const drop = new Set([partition]);
+  if (chromeDirectory) drop.add(`chrome:${chromeDirectory}`);
+  const order = browseProfiles.profileOrder().filter((key) => !drop.has(key));
+  order.unshift(partition);
+  browseProfiles.setProfileOrder(order);
 }
 
 async function addGoogleAccount() {
@@ -1568,7 +1607,9 @@ function popupProfileRail(event, payload) {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win || win.isDestroyed()) return Promise.resolve(null);
   try {
-    return require('./profile-rail-popup').showProfileRailPopup(win, payload || {});
+    return require('./profile-rail-popup').showProfileRailPopup(win, payload || {}, (keys) => {
+      reorderProfiles(keys).catch(() => {});
+    });
   } catch (err) {
     console.error('profile-rail-popup', err);
     return Promise.resolve(null);
@@ -1675,7 +1716,11 @@ function registerLooseNavIpc() {
 
   ipcMain.handle('loose-nav-set-default-profile', async (_e, payload) => {
     const partition = await resolveAccountTarget(payload);
-    if (partition) browseProfiles.setDefaultPartition(partition);
+    if (partition) {
+      browseProfiles.setDefaultPartition(partition);
+      const dir = payload && typeof payload.chromeDirectory === 'string' ? payload.chromeDirectory : '';
+      pinProfileFirst(partition, dir);
+    }
     profilesCache = null;
     broadcastState();
     return !!partition;

@@ -13,7 +13,9 @@
 #dock-downloads-btn:hover,
 #shell-home-btn:hover,
 #shell-downloads-btn:hover {
-  background: transparent !important;
+  /* Mismo color que la franja, no transparente: en una zona drag Electron
+     ignora el clic en los píxeles vacíos y solo responde el dibujo. */
+  background: var(--ud-chrome-strip-bg, #121216) !important;
   background-image: none !important;
   border-color: transparent !important;
   box-shadow: none !important;

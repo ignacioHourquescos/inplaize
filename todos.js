@@ -36,12 +36,6 @@
   if (!homeEl || !rootEl) return;
 
   const MAX_PAGES = 20;
-  const NOTES_ICON_SVG =
-    '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">'
-    + '<path d="M7 3.5h7.5L19 8v12.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-16a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/>'
-    + '<path d="M14.5 3.5V8H19" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/>'
-    + '<path d="M9 12h6M9 15.5h4" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>'
-    + '</svg>';
 
   const state = {
     title: 'Notas',
@@ -411,58 +405,34 @@
   }
 
   function renderNotesNav(opts) {
-    const host = document.getElementById('home-nav-pages');
     const segments = document.getElementById('notes-segments');
-    if (!host && !segments) return;
+    if (!segments) return;
     commitOpenSegmentTitle();
     syncActiveIntoPages();
     const panel = document.getElementById('dock-home-panel');
     const onTodos = panel && panel.getAttribute('data-home-view') === 'todos';
-    if (host) host.innerHTML = '';
-    if (segments) segments.innerHTML = '';
+    segments.innerHTML = '';
     state.pages.forEach((page, index) => {
       const label = notesPageLabel(page, index);
       const selected = onTodos && page.id === state.activePageId;
-      if (host) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'home-nav-item home-nav-page';
-        btn.dataset.homeNav = 'todos';
-        btn.dataset.notesPageId = page.id;
-        btn.setAttribute('aria-label', label);
-        btn.dataset.tooltip = label;
-        btn.dataset.tooltipPlacement = 'right';
-        btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
-        btn.innerHTML = NOTES_ICON_SVG;
-        if (opts && opts.slideId === page.id) {
-          btn.classList.add('is-sliding-in');
-          btn.addEventListener('animationend', () => btn.classList.remove('is-sliding-in'), { once: true });
-        }
-        btn.addEventListener('click', () => {
-          selectNotesPage(page.id);
-        });
-        host.appendChild(btn);
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'notes-segment-chip';
+      chip.dataset.notesPageId = page.id;
+      chip.setAttribute('role', 'tab');
+      chip.setAttribute('aria-selected', selected ? 'true' : 'false');
+      chip.textContent = label;
+      chip.dataset.tooltip = selected ? 'Clic para cambiar el título' : label;
+      chip.dataset.tooltipPlacement = 'bottom';
+      if (opts && opts.slideId === page.id) {
+        chip.classList.add('is-sliding-in');
+        chip.addEventListener('animationend', () => chip.classList.remove('is-sliding-in'), { once: true });
       }
-      if (segments) {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'notes-segment-chip';
-        chip.dataset.notesPageId = page.id;
-        chip.setAttribute('role', 'tab');
-        chip.setAttribute('aria-selected', selected ? 'true' : 'false');
-        chip.textContent = label;
-        chip.dataset.tooltip = selected ? 'Clic para cambiar el título' : label;
-        chip.dataset.tooltipPlacement = 'bottom';
-        if (opts && opts.slideId === page.id) {
-          chip.classList.add('is-sliding-in');
-          chip.addEventListener('animationend', () => chip.classList.remove('is-sliding-in'), { once: true });
-        }
-        chip.addEventListener('click', () => {
-          if (page.id === state.activePageId) beginRenameSegment(page.id);
-          else selectNotesPage(page.id);
-        });
-        segments.appendChild(chip);
-      }
+      chip.addEventListener('click', () => {
+        if (page.id === state.activePageId) beginRenameSegment(page.id);
+        else selectNotesPage(page.id);
+      });
+      segments.appendChild(chip);
     });
     if (opts && opts.editId) beginRenameSegment(opts.editId);
     const addBtn = document.getElementById('home-nav-add-page');

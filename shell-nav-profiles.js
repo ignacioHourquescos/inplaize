@@ -147,9 +147,10 @@
         onSetDefault: () => api?.looseNavSetDefaultProfile?.({ chromeDirectory: c.directory }),
       });
     }
+    const sorted = global.UsualDeskProfileRail?.sortByOrder(railItems, state && state.profileOrder) || railItems;
     const editing = document.documentElement.getAttribute('data-profiles-edit') === 'on';
-    const primary = railItems.find((item) => item.isDefault) || railItems[0] || null;
-    const rest = primary && !editing ? railItems.filter((item) => item !== primary) : railItems;
+    const primary = sorted.find((item) => item.isDefault) || sorted[0] || null;
+    const rest = primary && !editing ? sorted.filter((item) => item !== primary) : sorted;
     global.UsualDeskStripProfileSearch?.sync({
       profile: editing ? null : primary,
       mountAvatar: primary && !editing ? () => primary.mount() : null,
@@ -166,8 +167,8 @@
       ? global.UsualDeskProfileRail.pickVisible(rest, editing, editing ? undefined : 2)
       : { visible: rest, overflow: [] };
     for (const item of split.visible) rail.appendChild(item.mount());
-    if (global.UsualDeskProfileRail && railItems.length > 1) {
-      global.UsualDeskProfileRail.mountMore(rail, global.UsualDeskProfileRail.menuItems(split));
+    if (global.UsualDeskProfileRail && sorted.length > 1) {
+      global.UsualDeskProfileRail.mountMore(rail, global.UsualDeskProfileRail.menuFromRail(sorted, split));
     }
     document.getElementById('strip-search')?.classList.remove('is-guest-active');
   }

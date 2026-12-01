@@ -3,24 +3,50 @@
  *   - Click corto con el botón IZQUIERDO → activación normal (lo dispara
  *     el `click` del propio botón; este módulo solo detecta long-press).
  *   - Mantener pulsado con el botón IZQUIERDO (CLOSE_HOLD_MS) dispara
- *     `onClose`, usado para cerrar la pestaña/ventana. Sin efectos en el
- *     borde del icono: la única señal visual es una píldora flotante
- *     "× Cerrar" que aparece debajo del icono.
+ *     `onClose`, usado para cerrar la pestaña/ventana. La señal visual es
+ *     una píldora flotante "× Cerrar" debajo del icono.
+ *   - Si el dedo sigue apretado después de cerrar (o, si no hay nada que
+ *     cerrar, un hold más largo), dispara `onArrange`: modo edición para
+ *     mover ese acceso. A partir de ahí el puntero lo lleva el módulo de
+ *     arrastre (`strip-arrange.js`).
  *   - Click con el botón DERECHO (sin hold) dispara `onFocus`, usado para
- *     añadir esa ventana al Modo Foco. Funciona también sobre iconos de
- *     ventanas cerradas.
+ *     añadir esa ventana al Modo Foco.
  *
- * Todos los handlers son opcionales: pasa `null`/`undefined` para desactivar
- * el gesto correspondiente en ese icono. Si no se pasa `onFocus`, el botón
- * derecho no intercepta el menú contextual nativo.
- *
- * Compatibilidad: se aceptan los alias `onCloseDrag` → `onClose` y
- * `onLongPressFocus` → `onFocus`.
+ * Todos los handlers son opcionales. Compatibilidad: `onCloseDrag` → `onClose`
+ * y `onLongPressFocus` → `onFocus`.
  */
 (function () {
   const CLOSE_HOLD_MS = 450;
+  /** Hold extra, ya con la ventana apagada, para pasar a mover el acceso. */
+  const ARRANGE_AFTER_CLOSE_MS = 420;
+  /** Sin ventana abierta: el hold completo entra directo a mover. */
+  const ARRANGE_HOLD_MS = 700;
   const HOLD_MOVE_CANCEL_PX = 12;
+  /** Después de cerrar, un movimiento claro arranca el arrastre sin esperar. */
+  const ARRANGE_MOVE_PX = 16;
   const SUPPRESS_CLICK_MS = 900;
+
+  function isStripBusy() {
+    return window.__stripHoldActive === true || window.__stripArrangeActive === true;
+  }
+
+  /** Si hay un hold o un arrastre, deja el redibujo de la franja para el final. */
+  function deferStripRebuild(fn) {
+    if (!isStripBusy() || typeof fn !== 'function') return false;
+    window.__stripRebuild = fn;
+    return true;
+  }
+
+  function flushStripRebuild() {
+    const fn = window.__stripRebuild;
+    window.__stripRebuild = null;
+    if (typeof fn !== 'function') return;
+    try {
+      fn();
+    } catch {
+      /* noop */
+    }
+  }
 
   function bindIconStripGestures(btn, opts) {
     if (!btn) return () => {};
@@ -29,30 +55,37 @@
       typeof o.onClose === 'function'
         ? o.onClose
         : typeof o.onCloseDrag === 'function'
-        ? o.onCloseDrag
-        : null;
+          ? o.onCloseDrag
+          : null;
+    const onArrange = typeof o.onArrange === 'function' ? o.onArrange : null;
     const onFocus =
       typeof o.onFocus === 'function'
         ? o.onFocus
         : typeof o.onLongPressFocus === 'function'
-        ? o.onLongPressFocus
-        : null;
+          ? o.onLongPressFocus
+          : null;
     const suppressNextActivation =
       typeof o.suppressNextActivation === 'function' ? o.suppressNextActivation : null;
 
     let startX = 0;
     let startY = 0;
+    let lastX = 0;
+    let lastY = 0;
     let activePointerId = null;
     let committed = false;
+    let handedOff = false;
+    let holdAborted = false;
+    let closeFired = false;
+    let arrangeStartTs = 0;
+    let arrangeOriginX = 0;
+    let arrangeOriginY = 0;
 
     let closeLabelEl = null;
     let pressRaf = 0;
     let pressStartTs = 0;
 
-    /* -------------------- "Cerrar" pill (long-press izquierdo) -------------------- */
-
     function ensureCloseLabel() {
-      if (!onClose) return null;
+      if (!onClose && !onArrange) return null;
       if (closeLabelEl && closeLabelEl.isConnected) return closeLabelEl;
       closeLabelEl = document.createElement('span');
       closeLabelEl.className = 'strip-drag-close-pill';
@@ -68,6 +101,18 @@
       document.body.appendChild(closeLabelEl);
       positionCloseLabel();
       return closeLabelEl;
+    }
+
+    function setPill(kind) {
+      const el = ensureCloseLabel();
+      if (!el) return;
+      const move = kind === 'move';
+      el.classList.toggle('is-arrange', move);
+      el.classList.remove('is-committing');
+      const icon = el.querySelector('.strip-drag-close-icon');
+      const text = el.querySelector('.strip-drag-close-text');
+      if (icon) icon.textContent = move ? '\u2725' : '\u00D7';
+      if (text) text.textContent = move ? 'Mover' : 'Cerrar';
     }
 
     function positionCloseLabel() {
@@ -102,40 +147,81 @@
       removeCloseLabel();
     }
 
-    /* -------------------- Hold driver (sólo para cerrar con izquierdo) -------------------- */
+    function handOff(e) {
+      if (handedOff || holdAborted || !onArrange) return;
+      handedOff = true;
+      committed = true;
+      if (suppressNextActivation) suppressNextActivation();
+      fullCleanup();
+      const point = {
+        pointerId: activePointerId != null ? activePointerId : e && e.pointerId,
+        clientX: lastX,
+        clientY: lastY,
+      };
+      try {
+        onArrange(point);
+      } catch {
+        /* noop */
+      }
+      window.__stripHoldActive = false;
+      if (!window.__stripArrangeActive) flushStripRebuild();
+    }
 
-    function startCloseHold(e) {
-      ensureCloseLabel();
+    function startHold(e) {
       pressStartTs = performance.now();
+      closeFired = false;
+      if (onClose) setPill('close');
+      else if (onArrange) setPill('move');
       const tick = (now) => {
         pressRaf = 0;
-        if (committed || activePointerId == null) return;
-        const p = Math.min(1, (now - pressStartTs) / CLOSE_HOLD_MS);
-        if (closeLabelEl) closeLabelEl.style.setProperty('--press-progress', String(p));
-        if (p >= 1) {
+        if (handedOff || holdAborted || activePointerId == null) return;
+        if (onClose && !closeFired) {
+          const p = Math.min(1, (now - pressStartTs) / CLOSE_HOLD_MS);
+          if (closeLabelEl) closeLabelEl.style.setProperty('--press-progress', String(p));
+          if (p < 1) {
+            pressRaf = requestAnimationFrame(tick);
+            return;
+          }
+          closeFired = true;
           committed = true;
           if (suppressNextActivation) suppressNextActivation();
-          releaseCapture(e);
           try {
-            if (typeof onClose === 'function') onClose();
+            onClose();
           } catch {
             /* noop */
           }
-          if (closeLabelEl) closeLabelEl.classList.add('is-committing');
-          setTimeout(fullCleanup, 160);
-          return;
+          if (!onArrange) {
+            if (closeLabelEl) closeLabelEl.classList.add('is-committing');
+            releaseCapture(e);
+            setTimeout(fullCleanup, 160);
+            return;
+          }
+          setPill('move');
+          if (closeLabelEl) closeLabelEl.style.setProperty('--press-progress', '0');
+          arrangeStartTs = now;
+          arrangeOriginX = lastX;
+          arrangeOriginY = lastY;
+        }
+        if (onArrange) {
+          const origin = closeFired ? arrangeStartTs : pressStartTs;
+          const limit = closeFired ? ARRANGE_AFTER_CLOSE_MS : ARRANGE_HOLD_MS;
+          const p = Math.min(1, (now - origin) / limit);
+          if (closeLabelEl) closeLabelEl.style.setProperty('--press-progress', String(p));
+          if (p >= 1) {
+            handOff(e);
+            return;
+          }
         }
         pressRaf = requestAnimationFrame(tick);
       };
       pressRaf = requestAnimationFrame(tick);
     }
 
-    /* -------------------- Pointer plumbing -------------------- */
-
     function releaseCapture(e) {
       if (activePointerId == null) return;
       try {
-        if (btn.hasPointerCapture(e.pointerId)) btn.releasePointerCapture(e.pointerId);
+        const id = e && e.pointerId != null ? e.pointerId : activePointerId;
+        if (btn.hasPointerCapture(id)) btn.releasePointerCapture(id);
       } catch {
         /* noop */
       }
@@ -143,44 +229,62 @@
     }
 
     function onPointerDown(e) {
-      if (e.button !== 0 || !onClose) return;
+      if (e.button !== 0 || (!onClose && !onArrange)) return;
       startX = e.clientX;
       startY = e.clientY;
+      lastX = e.clientX;
+      lastY = e.clientY;
       committed = false;
+      handedOff = false;
+      holdAborted = false;
+      closeFired = false;
       fullCleanup();
+      if (onArrange) window.__stripHoldActive = true;
       try {
         btn.setPointerCapture(e.pointerId);
         activePointerId = e.pointerId;
       } catch {
         activePointerId = null;
       }
-      startCloseHold(e);
+      startHold(e);
     }
 
     function onPointerMove(e) {
-      if (activePointerId == null || committed) return;
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
-      const dist = Math.hypot(dx, dy);
-      if (dist > HOLD_MOVE_CANCEL_PX) {
-        fullCleanup();
-      } else if (closeLabelEl) {
-        // La píldora sigue al icono si éste se reubica (scroll/resize tardío).
-        positionCloseLabel();
+      if (handedOff || activePointerId == null || e.pointerId !== activePointerId) return;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (!closeFired) {
+        const dist = Math.hypot(lastX - startX, lastY - startY);
+        if (dist > HOLD_MOVE_CANCEL_PX) {
+          holdAborted = true;
+          fullCleanup();
+        } else if (closeLabelEl) {
+          positionCloseLabel();
+        }
+        return;
       }
+      if (closeLabelEl) positionCloseLabel();
+      if (!onArrange) return;
+      const dragged = Math.hypot(lastX - arrangeOriginX, lastY - arrangeOriginY);
+      if (dragged > ARRANGE_MOVE_PX) handOff(e);
     }
 
     function onPointerEnd(e) {
-      // Un clic corto abre el acceso aunque el puntero se haya movido un poco.
-      // Solo el long-press de cerrar (ya comprometido) cancela esa activación.
+      if (activePointerId != null && e.pointerId !== activePointerId) return;
+      if (handedOff) {
+        activePointerId = null;
+        return;
+      }
+      const wasHolding = window.__stripHoldActive === true;
       fullCleanup();
       releaseCapture(e);
+      if (wasHolding) {
+        window.__stripHoldActive = false;
+        flushStripRebuild();
+      }
     }
 
     function onContextMenu(e) {
-      // Bloqueamos el menú contextual del OS/Electron y disparamos el gesto
-      // de foco en un click simple de botón derecho. Sólo si hay callback
-      // cableado; de lo contrario no robamos comportamiento al icono.
       if (!onFocus) return;
       try {
         e.preventDefault();
@@ -207,6 +311,10 @@
       btn.removeEventListener('pointerup', onPointerEnd);
       btn.removeEventListener('pointercancel', onPointerEnd);
       btn.removeEventListener('contextmenu', onContextMenu);
+      if (window.__stripHoldActive) {
+        window.__stripHoldActive = false;
+        flushStripRebuild();
+      }
       fullCleanup();
     };
   }
@@ -215,5 +323,10 @@
     bindIconStripGestures,
     SUPPRESS_CLICK_MS,
     CLOSE_HOLD_MS,
+    ARRANGE_AFTER_CLOSE_MS,
+    ARRANGE_HOLD_MS,
+    deferStripRebuild,
+    flushStripRebuild,
+    isStripBusy,
   };
 })();

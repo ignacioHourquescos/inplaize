@@ -2,6 +2,7 @@
 <html lang="es" data-dock-layout="topbar" data-sidebar-density="normal">
 <head>
   <meta charset="UTF-8">
+  <script src="tab-chrome-prefs.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>inplaize</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,6 +14,7 @@
   <link rel="stylesheet" href="onboarding.css">
   <link rel="stylesheet" href="page-find-bar.css">
   <link rel="stylesheet" href="strip-chrome-lock.css">
+  <link rel="stylesheet" href="shape-square.css">
 </head>
 <body>
   <div id="app">
@@ -53,23 +55,6 @@
             </svg>
           </span>
         </button>
-        <button
-          type="button"
-          id="dock-downloads-btn"
-          class="dock-downloads-strip-btn shell-shortcut-item"
-          data-mouse-hit
-          data-tooltip="Descargas"
-          data-tooltip-placement="bottom"
-          aria-label="Descargas"
-          aria-pressed="false"
-        >
-          <span class="dock-home-logo-mark" aria-hidden="true">
-            <svg class="logo-mark" viewBox="0 0 26 26" fill="none" aria-hidden="true" focusable="false">
-              <path d="M13 6.5v11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
-              <path d="M8.5 13.5 13 18l4.5-4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </span>
-        </button>
         <div class="strip-rail-divider strip-search-divider" aria-hidden="true"></div>
         <div class="strip-leading" data-mouse-hit>
         <form
@@ -93,6 +78,9 @@
               <svg class="strip-profile-search-icon" viewBox="0 0 24 24" fill="none">
                 <circle cx="10.5" cy="10.5" r="5.6" stroke="currentColor" stroke-width="2.3"/>
                 <path d="M14.8 14.8 19.2 19.2" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+              </svg>
+              <svg class="strip-profile-search-icon strip-profile-search-icon-x" viewBox="0 0 24 24" fill="none">
+                <path d="M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
               </svg>
             </span>
           </button>
@@ -239,22 +227,68 @@
       <div id="dock-viewport" class="dock-viewport">
         <div id="dock-home-panel" class="dock-home-panel" data-home-view="todos">
           <nav id="home-nav" class="home-nav" data-mouse-hit aria-label="Secciones">
-            <div id="home-nav-pages" class="home-nav-pages" role="group" aria-label="Secciones de notas"></div>
             <button
               type="button"
-              id="home-nav-add-page"
-              class="home-nav-item home-nav-add"
-              aria-label="Nueva sección de notas"
-              data-tooltip="Nueva sección de notas"
+              class="home-nav-item"
+              data-home-nav="todos"
+              aria-label="Notas"
+              data-tooltip="Notas"
               data-tooltip-placement="right"
+              aria-pressed="true"
             >
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <path d="M7 3.5h7.5L19 8v12.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-16a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/>
+                <path d="M14.5 3.5V8H19" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/>
+                <path d="M9 12h6M9 15.5h4" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="home-nav-item"
+              data-home-nav="downloads"
+              aria-label="Descargas"
+              data-tooltip="Descargas"
+              data-tooltip-placement="right"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 4v11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <path d="M7 11l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="home-nav-item"
+              data-home-nav="calendar"
+              aria-label="Calendario"
+              data-tooltip="Calendario"
+              data-tooltip-placement="right"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="4" y="5" width="16" height="15" rx="2" stroke="currentColor" stroke-width="1.85"/>
+                <path d="M4 9.5h16" stroke="currentColor" stroke-width="1.85"/>
+                <path d="M8 3.5v3M16 3.5v3" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
               </svg>
             </button>
           </nav>
           <section id="todo-home" class="todo-home" data-mouse-hit aria-label="Notas">
-            <div id="notes-segments" class="notes-segments" role="tablist" aria-label="Secciones de notas"></div>
+            <div class="notes-segments-row">
+              <div id="notes-segments" class="notes-segments" role="tablist" aria-label="Secciones de notas"></div>
+              <button
+                type="button"
+                id="home-nav-add-page"
+                class="notes-segment-add"
+                aria-label="Nueva sección de notas"
+                data-tooltip="Nueva sección de notas"
+                data-tooltip-placement="bottom"
+              >
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </div>
             <div id="notion-root" class="notion-root"></div>
           </section>
 
@@ -320,27 +354,13 @@
               data-tooltip="Arrastrá para agrandar o achicar"
               data-tooltip-placement="right"
             ></div>
-            <aside class="downloads-home-side" aria-label="Teléfono y filtros">
-              <div class="download-tile-cell" id="downloads-phone-cell">
-                <div
-                  id="downloads-phone-tile"
-                  class="download-tile download-tile-phone"
-                  data-tooltip="Recibir archivos desde el teléfono"
-                >
-                  <img
-                    id="downloads-phone-qr"
-                    class="downloads-phone-qr hidden"
-                    alt="Código QR para conectar el teléfono"
-                  />
-                  <p id="downloads-phone-hint" class="downloads-phone-hint">Generando…</p>
-                </div>
-              </div>
+            <div class="downloads-home-main">
               <div id="downloads-filters" class="downloads-filters">
                 <label class="downloads-filter-search">
                   <input
                     id="downloads-filter-search"
                     type="search"
-                    placeholder="Buscar archivo"
+                    placeholder="Buscar"
                     autocomplete="off"
                     spellcheck="false"
                     aria-label="Buscar archivo"
@@ -385,14 +405,27 @@
                   </select>
                 </label>
               </div>
-            </aside>
-            <div class="downloads-home-main">
               <p id="downloads-home-empty" class="downloads-home-empty">
                 Acá aparece lo que llegue a Descargas o al Escritorio: desde tus
                 ventanas, otros programas o tu teléfono.
               </p>
-              <div id="downloads-home-grid" class="downloads-home-grid"></div>
-              <aside id="magic-drawer" class="magic-drawer" data-mouse-hit aria-label="Cajón mágico">
+              <div id="downloads-home-grid" class="downloads-home-grid">
+                <div class="download-tile-cell" id="downloads-phone-cell">
+                  <div
+                    id="downloads-phone-tile"
+                    class="download-tile download-tile-phone"
+                    data-tooltip="Recibir archivos desde el teléfono"
+                  >
+                    <img
+                      id="downloads-phone-qr"
+                      class="downloads-phone-qr download-tile-thumb hidden"
+                      alt="Código QR para conectar el teléfono"
+                    />
+                    <p id="downloads-phone-hint" class="downloads-phone-hint">Generando…</p>
+                  </div>
+                </div>
+              </div>
+              <aside id="magic-drawer" class="magic-drawer hidden" data-mouse-hit aria-label="Cajón mágico">
                 <div class="magic-drawer-zones">
                   <div
                     class="magic-zone"
@@ -528,6 +561,11 @@
             </div>
           </aside>
 
+          <!-- Calendario: placeholder hasta armar la gestión. -->
+          <section id="calendar-home" class="calendar-home" data-mouse-hit aria-label="Gestión de calendarios">
+            <p class="calendar-home-placeholder">Gestión de calendarios</p>
+          </section>
+
           <!-- Historial de navegación: se abre con el reloj de la franja. -->
           <section id="history-home" class="history-home" data-mouse-hit aria-label="Historial de navegación">
             <div class="history-home-head">
@@ -604,7 +642,7 @@
       </aside>
     </div>
 
-    <!-- Configuración: menú lateral (Diseño, Cálculos). -->
+    <!-- Configuración: menú lateral (Diseño, Layout, Cálculos, Varias). -->
     <div id="appearance-modal-overlay" class="hidden" data-mouse-hit>
       <div id="appearance-modal" class="settings-modal-card" role="dialog" aria-modal="true" aria-labelledby="appearance-modal-title">
         <div class="settings-modal-frame">
@@ -621,6 +659,14 @@
                 </svg>
                 <span>Diseño</span>
               </button>
+              <button type="button" class="settings-nav-item" id="settings-tab-layout" role="tab" aria-selected="false" aria-controls="settings-panel-layout" data-settings-section="layout" tabindex="-1">
+                <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="3.5" y="4.5" width="17" height="15" rx="2.2" stroke="currentColor" stroke-width="1.7"/>
+                  <path d="M3.5 9.5h17" stroke="currentColor" stroke-width="1.7"/>
+                  <path d="M9 9.5v10" stroke="currentColor" stroke-width="1.7"/>
+                </svg>
+                <span>Layout</span>
+              </button>
               <button type="button" class="settings-nav-item" id="settings-tab-calc" role="tab" aria-selected="false" aria-controls="settings-panel-calc" data-settings-section="calc" tabindex="-1">
                 <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <rect x="4" y="4" width="16" height="16" rx="3.5" stroke="currentColor" stroke-width="1.7"/>
@@ -628,32 +674,77 @@
                 </svg>
                 <span>Cálculos</span>
               </button>
+              <button type="button" class="settings-nav-item" id="settings-tab-varias" role="tab" aria-selected="false" aria-controls="settings-panel-varias" data-settings-section="varias" tabindex="-1">
+                <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="6" cy="12" r="1.45" fill="currentColor"/>
+                  <circle cx="12" cy="12" r="1.45" fill="currentColor"/>
+                  <circle cx="18" cy="12" r="1.45" fill="currentColor"/>
+                </svg>
+                <span>Varias</span>
+              </button>
             </nav>
           </aside>
           <div class="settings-modal-body">
             <div class="settings-modal-scroll">
               <section class="settings-panel" id="settings-panel-design" role="tabpanel" aria-labelledby="settings-tab-design" data-settings-panel="design">
-                <h4 class="settings-panel-title">Diseño</h4>
+                <h4 class="settings-panel-title" id="appearance-theme-label">Diseño</h4>
+                <p class="settings-modal-help settings-panel-lead">Cada tema trae sus colores para la franja, los botones clave y las líneas.</p>
                 <div class="settings-modal-section">
-                  <div class="appearance-row-title" id="appearance-theme-label">Tema</div>
-                  <p class="settings-modal-help">Cada tema trae sus colores para la franja, los botones clave y las líneas.</p>
                   <div class="theme-picker" id="appearance-theme-grid" role="radiogroup" aria-labelledby="appearance-theme-label"></div>
                 </div>
+              </section>
+              <section class="settings-panel" id="settings-panel-layout" role="tabpanel" aria-labelledby="settings-tab-layout" data-settings-panel="layout" hidden>
+                <h4 class="settings-panel-title">Layout</h4>
+                <p class="settings-modal-help settings-panel-lead">Cómo se acomodan la dirección y las pestañas. Vale para los perfiles y para las ventanas de las aplicaciones.</p>
                 <div class="settings-modal-section">
-                  <label class="settings-checkbox-label" for="settings-analytics-enabled">
-                    <input type="checkbox" id="settings-analytics-enabled" />
-                    <span class="settings-checkbox-text">Enviar <strong>estadísticas de uso anónimas</strong> para ayudar a mejorar inplaize. Solo se cuentan acciones (por ejemplo, "abrió un acceso"); nunca páginas, textos ni cuentas.</span>
-                  </label>
+                  <div class="type-field-label" id="layout-bar-label">Disposición</div>
+                  <p class="settings-modal-help">Juntas deja la dirección a la izquierda y las pestañas a la derecha. Clásica pone las pestañas arriba y la dirección abajo.</p>
+                  <div class="layout-picker" id="layout-bar" role="radiogroup" aria-labelledby="layout-bar-label">
+                    <button type="button" class="layout-card is-selected" role="radio" data-value="side" aria-checked="true" tabindex="0">
+                      <span class="layout-card-art" aria-hidden="true">
+                        <span class="layout-mock">
+                          <span class="layout-mock-url"></span>
+                          <span class="layout-mock-tabs"><i></i><i class="is-on"></i></span>
+                        </span>
+                      </span>
+                      <span class="layout-card-name">Juntas</span>
+                    </button>
+                    <button type="button" class="layout-card" role="radio" data-value="stack" aria-checked="false" tabindex="-1">
+                      <span class="layout-card-art" aria-hidden="true">
+                        <span class="layout-mock is-stack">
+                          <span class="layout-mock-tabs"><i></i><i class="is-on"></i></span>
+                          <span class="layout-mock-url"></span>
+                        </span>
+                      </span>
+                      <span class="layout-card-name">Clásica</span>
+                    </button>
+                  </div>
                 </div>
                 <div class="settings-modal-section">
-                  <div class="type-field-label">Tutorial</div>
-                  <p class="settings-modal-help" id="settings-onboarding-help">
-                    Volvé a ver el recorrido guiado: el atajo Ctrl+Alt+D y cómo agregar tu
-                    primera ventana.
-                  </p>
-                  <button type="button" id="onboarding-replay-btn" class="btn-secondary settings-onboarding-replay">
-                    Ver tutorial otra vez
-                  </button>
+                  <div class="type-field-label" id="layout-shape-label">Esquinas</div>
+                  <p class="settings-modal-help">Cuadradas quita el radio en toda la app. Redondeadas lo deja: pastillas en la fila, y la curva de arriba cuando las pestañas van encima de la dirección.</p>
+                  <div class="layout-picker" id="layout-shape" role="radiogroup" aria-labelledby="layout-shape-label">
+                    <button type="button" class="layout-card is-selected" role="radio" data-value="square" aria-checked="true" tabindex="0">
+                      <span class="layout-card-art" aria-hidden="true">
+                        <span class="layout-mock is-chips">
+                          <i class="layout-mock-chip"></i>
+                          <i class="layout-mock-chip is-on"></i>
+                          <i class="layout-mock-chip"></i>
+                        </span>
+                      </span>
+                      <span class="layout-card-name">Cuadradas</span>
+                    </button>
+                    <button type="button" class="layout-card" role="radio" data-value="rounded" aria-checked="false" tabindex="-1">
+                      <span class="layout-card-art" aria-hidden="true">
+                        <span class="layout-mock is-chips">
+                          <i class="layout-mock-chip"></i>
+                          <i class="layout-mock-chip is-on"></i>
+                          <i class="layout-mock-chip"></i>
+                        </span>
+                      </span>
+                      <span class="layout-card-name">Redondeadas</span>
+                    </button>
+                  </div>
                 </div>
               </section>
               <section class="settings-panel" id="settings-panel-calc" role="tabpanel" aria-labelledby="settings-tab-calc" data-settings-panel="calc" hidden>
@@ -678,18 +769,22 @@
                 </div>
                 <div class="settings-modal-section">
                   <div class="type-field-label" id="calc-thousands-label">Separador de miles</div>
-                  <div class="type-segmented" id="calc-thousands" role="radiogroup" aria-labelledby="calc-thousands-label">
-                    <button type="button" class="type-segment is-selected" role="radio" data-value="dot" aria-checked="true" tabindex="0">Punto</button>
-                    <button type="button" class="type-segment" role="radio" data-value="comma" aria-checked="false" tabindex="-1">Coma</button>
-                    <button type="button" class="type-segment" role="radio" data-value="space" aria-checked="false" tabindex="-1">Espacio</button>
-                    <button type="button" class="type-segment" role="radio" data-value="none" aria-checked="false" tabindex="-1">Ninguno</button>
+                  <div class="settings-select-wrap">
+                    <select id="calc-thousands" class="settings-select" aria-labelledby="calc-thousands-label">
+                      <option value="dot">. punto</option>
+                      <option value="comma">, coma</option>
+                      <option value="space">␣ espacio</option>
+                      <option value="none">ninguno</option>
+                    </select>
                   </div>
                 </div>
                 <div class="settings-modal-section">
                   <div class="type-field-label" id="calc-decimal-label">Separador decimal</div>
-                  <div class="type-segmented" id="calc-decimal" role="radiogroup" aria-labelledby="calc-decimal-label">
-                    <button type="button" class="type-segment is-selected" role="radio" data-value="comma" aria-checked="true" tabindex="0">Coma</button>
-                    <button type="button" class="type-segment" role="radio" data-value="dot" aria-checked="false" tabindex="-1">Punto</button>
+                  <div class="settings-select-wrap">
+                    <select id="calc-decimal" class="settings-select" aria-labelledby="calc-decimal-label">
+                      <option value="comma">, coma</option>
+                      <option value="dot">. punto</option>
+                    </select>
                   </div>
                 </div>
                 <div class="settings-modal-section">
@@ -704,6 +799,27 @@
                       <span class="calc-decimals-badge" id="calc-decimals-value">Auto</span>
                     </div>
                   </div>
+                </div>
+              </section>
+              <section class="settings-panel" id="settings-panel-varias" role="tabpanel" aria-labelledby="settings-tab-varias" data-settings-panel="varias" hidden>
+                <h4 class="settings-panel-title">Varias</h4>
+                <p class="settings-modal-help settings-panel-lead">Estadísticas de uso y el recorrido de la primera vez.</p>
+                <div class="settings-modal-section">
+                  <div class="type-field-label">Estadísticas</div>
+                  <label class="settings-checkbox-label" for="settings-analytics-enabled">
+                    <input type="checkbox" id="settings-analytics-enabled" />
+                    <span class="settings-checkbox-text">Enviar <strong>estadísticas de uso anónimas</strong> para ayudar a mejorar inplaize. Solo se cuentan acciones (por ejemplo, "abrió un acceso"); nunca páginas, textos ni cuentas.</span>
+                  </label>
+                </div>
+                <div class="settings-modal-section">
+                  <div class="type-field-label">Tutorial</div>
+                  <p class="settings-modal-help" id="settings-onboarding-help">
+                    Volvé a ver el recorrido guiado: el atajo Ctrl+Alt+D y cómo agregar tu
+                    primera ventana.
+                  </p>
+                  <button type="button" id="onboarding-replay-btn" class="btn-secondary settings-onboarding-replay">
+                    Ver tutorial otra vez
+                  </button>
                 </div>
               </section>
             </div>
@@ -875,6 +991,7 @@
 
   <script src="ui-tooltip.js"></script>
   <script src="strip-gestures.js"></script>
+  <script src="strip-arrange.js"></script>
   <script src="shell-home-menu.js"></script>
   <script src="strip-search.js"></script>
   <script src="strip-chrome-lock.js"></script>

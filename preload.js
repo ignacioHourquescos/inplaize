@@ -1,5 +1,33 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+// El sandbox del preload no resuelve require relativo. Misma lógica que tab-chrome-preload.js.
+function paintTabChrome(prefs) {
+  const root = document.documentElement;
+  if (!root || !prefs) return false;
+  root.setAttribute('data-tab-layout', prefs.tabBarLayout === 'stack' ? 'stack' : 'side');
+  root.setAttribute('data-tab-shape', prefs.tabShape === 'rounded' ? 'rounded' : 'square');
+  return true;
+}
+function installTabChromePrefs() {
+  let prefs = null;
+  try {
+    prefs = ipcRenderer.sendSync('tab-chrome-prefs-sync');
+  } catch {
+    prefs = null;
+  }
+  if (!prefs) return;
+  if (paintTabChrome(prefs)) return;
+  const obs = new MutationObserver(() => {
+    if (paintTabChrome(prefs)) obs.disconnect();
+  });
+  try {
+    obs.observe(document, { childList: true, subtree: true });
+  } catch {
+    /* el documento todavía no se puede observar */
+  }
+}
+installTabChromePrefs();
+
 contextBridge.exposeInMainWorld('usualDesk', {
   collapseSidebar: () => ipcRenderer.invoke('collapse-sidebar'),
   dockWindowMinimize: () => ipcRenderer.invoke('dock-window-minimize'),
@@ -224,7 +252,7 @@ contextBridge.exposeInMainWorld('usualDesk', {
   onDownloadDone: (callback) => {
     ipcRenderer.on('dock-download-done', (_event, payload) => callback(payload));
   },
-  getPhoneUploadInfo: (qrColor) => ipcRenderer.invoke('phone-upload-get-info', qrColor || ''),
+  getPhoneUploadInfo: () => ipcRenderer.invoke('phone-upload-get-info'),
 
   /* ---- Cajón mágico (comprimir/convertir archivos con ffmpeg) ---- */
   magicTransform: (filePath, action, target) =>

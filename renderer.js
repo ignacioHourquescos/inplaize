@@ -5,7 +5,6 @@ const sidebar = document.getElementById('sidebar');
 const shortcutsEditToggleBtn = document.getElementById('shortcuts-edit-toggle');
 const shortcutsContainer = document.getElementById('shortcuts-container');
 const dockHomeBtn = document.getElementById('dock-home-btn');
-const dockDownloadsBtn = document.getElementById('dock-downloads-btn');
 const modalOverlay = document.getElementById('modal-overlay');
 const dockInlineEditor = document.getElementById('dock-inline-editor');
 const shortcutModalCard = document.getElementById('modal');
@@ -196,12 +195,16 @@ function initFooter() {
   }
 }
 
-/** Lienzo de inicio: tareas (logo) o descargas (flecha). */
+/** Lienzo de inicio: notas, descargas, calendario o historial. */
 let homeView = 'todos';
 
+function normalizeHomeView(view) {
+  if (view === 'downloads' || view === 'history' || view === 'calendar') return view;
+  return 'todos';
+}
+
 function applyHomeView(view) {
-  homeView =
-    view === 'downloads' ? 'downloads' : view === 'history' ? 'history' : 'todos';
+  homeView = normalizeHomeView(view);
   const panel = document.getElementById('dock-home-panel');
   if (panel) {
     panel.setAttribute('data-home-view', homeView);
@@ -235,23 +238,15 @@ function syncHomeNav() {
 
 function syncDockHomeStripBtn() {
   const btn = document.getElementById('dock-home-btn');
-  const downloadsBtn = document.getElementById('dock-downloads-btn');
-  if (!btn && !downloadsBtn) return;
+  if (!btn) return;
   const editor = document.getElementById('dock-inline-editor');
   const lnSurface = document.getElementById('loose-nav-surface');
   const editorOpen = editor && !editor.classList.contains('hidden');
   const looseOpen = lnSurface && !lnSurface.classList.contains('hidden');
   const homeVisible = !editorOpen && !looseOpen;
   const onNotes = homeVisible && homeView !== 'downloads';
-  const onDownloads = homeVisible && homeView === 'downloads';
-  if (btn) {
-    btn.classList.toggle('is-active', onNotes);
-    btn.setAttribute('aria-pressed', onNotes ? 'true' : 'false');
-  }
-  if (downloadsBtn) {
-    downloadsBtn.classList.toggle('is-active', onDownloads);
-    downloadsBtn.setAttribute('aria-pressed', onDownloads ? 'true' : 'false');
-  }
+  btn.classList.toggle('is-active', onNotes);
+  btn.setAttribute('aria-pressed', onNotes ? 'true' : 'false');
 }
 
 /** Mientras esto está activo, expandir el dock no reabre el navegador del último perfil. */
@@ -260,7 +255,7 @@ let blockLooseNavResume = false;
 async function goToDockWelcomeHome(view) {
   blockLooseNavResume = true;
   looseNavResumePending = false;
-  applyHomeView(view === 'downloads' ? 'downloads' : view === 'history' ? 'history' : 'todos');
+  applyHomeView(normalizeHomeView(view));
   try {
     closeModal();
     if (typeof window.usualDesk?.looseNavClose === 'function') {
@@ -394,6 +389,7 @@ function applyCanvasTheme(theme) {
 }
 
 let settingsSection = 'design';
+const SETTINGS_SECTIONS = ['design', 'layout', 'calc', 'varias'];
 let calcSliderPlaces = 2;
 let calcSaveRev = 0;
 let calcSaveChain = Promise.resolve();
@@ -411,7 +407,7 @@ function decimalTokenFromChar(ch) {
 }
 
 function showSettingsSection(id) {
-  settingsSection = id === 'calc' ? 'calc' : 'design';
+  settingsSection = SETTINGS_SECTIONS.includes(id) ? id : 'design';
   document.querySelectorAll('[data-settings-section]').forEach((btn) => {
     const on = btn.dataset.settingsSection === settingsSection;
     btn.classList.toggle('is-selected', on);
@@ -423,10 +419,16 @@ function showSettingsSection(id) {
   });
 }
 
+function syncCalcSelect(id, token) {
+  const el = document.getElementById(id);
+  if (!el || el.value === token) return;
+  el.value = token;
+}
+
 function syncCalcControls(fmt) {
   const format = fmt || { thousands: '.', decimal: ',', decimals: 'auto' };
-  syncRadioGroup('calc-thousands', thousandsTokenFromChar(format.thousands));
-  syncRadioGroup('calc-decimal', decimalTokenFromChar(format.decimal));
+  syncCalcSelect('calc-thousands', thousandsTokenFromChar(format.thousands));
+  syncCalcSelect('calc-decimal', decimalTokenFromChar(format.decimal));
   const auto = format.decimals === 'auto';
   const places = auto ? calcSliderPlaces : Number(format.decimals);
   const autoBtn = document.getElementById('calc-decimals-auto');
@@ -531,6 +533,76 @@ function applyStoredCalcFormat(settings) {
   publishCalcFormat();
 }
 
+let tabChromeSaveRev = 0;
+let tabChromeSaveChain = Promise.resolve();
+
+function syncLayoutControls(prefs) {
+  const current = prefs || window.InplaizeTabChrome?.get?.() || { tabBarLayout: 'side', tabShape: 'square' };
+  syncRadioGroup('layout-bar', current.tabBarLayout === 'stack' ? 'stack' : 'side');
+  syncRadioGroup('layout-shape', current.tabShape === 'rounded' ? 'rounded' : 'square');
+}
+
+function applyStoredTabChrome(settings) {
+  if (!settings || !window.InplaizeTabChrome) return;
+  const next = window.InplaizeTabChrome.apply(settings);
+  syncLayoutControls(next);
+  if (typeof scheduleLooseNavViewportSync === 'function') scheduleLooseNavViewportSync();
+}
+
+function persistTabChrome(prefs) {
+  if (!prefs || !window.usualDesk || typeof window.usualDesk.setAppSettings !== 'function') return;
+  const rev = ++tabChromeSaveRev;
+  const payload = {
+    tabBarLayout: prefs.tabBarLayout,
+    tabShape: prefs.tabShape,
+  };
+  tabChromeSaveChain = tabChromeSaveChain.then(() => {
+    if (rev !== tabChromeSaveRev) return null;
+    return window.usualDesk.setAppSettings(payload);
+  }).catch((err) => {
+    console.error('set-app-settings layout', err);
+  });
+}
+
+function commitTabChrome(partial) {
+  if (!window.InplaizeTabChrome) return;
+  const next = window.InplaizeTabChrome.apply(partial || {});
+  syncLayoutControls(next);
+  if (typeof scheduleLooseNavViewportSync === 'function') scheduleLooseNavViewportSync();
+  persistTabChrome(next);
+}
+
+function bindLayoutChoice(groupId, read) {
+  const group = document.getElementById(groupId);
+  if (!group) return;
+  group.addEventListener('click', (e) => {
+    const btn = e.target.closest('[role="radio"]');
+    if (!btn || !group.contains(btn)) return;
+    commitTabChrome(read(btn.dataset.value));
+  });
+  group.addEventListener('keydown', (e) => {
+    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const cards = [...group.querySelectorAll('[role="radio"]')];
+    const current = cards.includes(document.activeElement) ? document.activeElement : null;
+    if (!current) return;
+    e.preventDefault();
+    const i = cards.indexOf(current);
+    let next = current;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = cards[(i + 1) % cards.length];
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = cards[(i - 1 + cards.length) % cards.length];
+    else if (e.key === 'Home') next = cards[0];
+    else next = cards[cards.length - 1];
+    commitTabChrome(read(next.dataset.value));
+    next.focus();
+  });
+}
+
+function bindLayoutSettings() {
+  bindLayoutChoice('layout-bar', (value) => ({ tabBarLayout: value === 'stack' ? 'stack' : 'side' }));
+  bindLayoutChoice('layout-shape', (value) => ({ tabShape: value === 'rounded' ? 'rounded' : 'square' }));
+  syncLayoutControls();
+}
+
 function bindCalcSettings() {
   const nav = document.querySelector('.settings-nav-list');
   nav?.addEventListener('click', (e) => {
@@ -554,32 +626,15 @@ function bindCalcSettings() {
     next.focus();
   });
 
-  const onChoice = (groupId, read) => {
-    const group = document.getElementById(groupId);
-    if (!group) return;
-    group.addEventListener('click', (e) => {
-      const btn = e.target.closest('[role="radio"]');
-      if (!btn || !group.contains(btn)) return;
-      commitCalcFormat(read(btn.dataset.value));
-    });
-    group.addEventListener('keydown', (e) => {
-      if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-      const cards = [...group.querySelectorAll('[role="radio"]')];
-      const current = cards.includes(document.activeElement) ? document.activeElement : null;
-      if (!current) return;
-      e.preventDefault();
-      const i = cards.indexOf(current);
-      let next = current;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = cards[(i + 1) % cards.length];
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = cards[(i - 1 + cards.length) % cards.length];
-      else if (e.key === 'Home') next = cards[0];
-      else next = cards[cards.length - 1];
-      commitCalcFormat(read(next.dataset.value));
-      next.focus();
+  const onSelect = (id, read) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('change', () => {
+      commitCalcFormat(read(el.value));
     });
   };
-  onChoice('calc-thousands', (token) => ({ thousands: CALC_THOUSANDS_CHAR[token] ?? '.' }));
-  onChoice('calc-decimal', (token) => ({ decimal: token === 'dot' ? '.' : ',' }));
+  onSelect('calc-thousands', (token) => ({ thousands: CALC_THOUSANDS_CHAR[token] ?? '.' }));
+  onSelect('calc-decimal', (token) => ({ decimal: token === 'dot' ? '.' : ',' }));
 
   document.getElementById('calc-decimals-auto')?.addEventListener('click', () => {
     commitCalcFormat({ decimals: 'auto' });
@@ -603,7 +658,10 @@ function openAppearanceModal() {
   }
   window.usualDesk
     .getAppSettings()
-    .then(syncAnalyticsCheckboxFromSettings)
+    .then((s) => {
+      syncAnalyticsCheckboxFromSettings(s);
+      applyStoredTabChrome(s);
+    })
     .catch(() => syncAnalyticsCheckboxFromSettings({ analyticsEnabled: true }));
   appearanceModalOverlay.classList.remove('hidden');
   syncLooseNavForDockModals();
@@ -1441,7 +1499,9 @@ function renderDownloadsHome() {
     (a, b) => effectiveTsOf(b) - effectiveTsOf(a),
   );
 
+  const phone = document.getElementById('downloads-phone-cell');
   container.replaceChildren();
+  if (phone) container.appendChild(phone);
 
   const now = Date.now();
   const startOfToday = new Date();
@@ -1505,11 +1565,6 @@ function handleDownloadEvent(payload, phase) {
   }
 }
 
-function downloadQrThemeColor() {
-  return getComputedStyle(document.documentElement).getPropertyValue('--secondary').trim()
-    || '#c8f542';
-}
-
 /* Tile del teléfono: QR generado en el main con la IP LAN actual. */
 function initPhoneUploadTile() {
   const tile = document.getElementById('downloads-phone-tile');
@@ -1523,7 +1578,7 @@ function initPhoneUploadTile() {
     hint.classList.remove('hidden');
     hint.textContent = 'Generando…';
     try {
-      const info = await window.usualDesk.getPhoneUploadInfo(downloadQrThemeColor());
+      const info = await window.usualDesk.getPhoneUploadInfo();
       if (info && info.ok && info.qrDataUrl) {
         qrImg.src = info.qrDataUrl;
         qrImg.classList.remove('hidden');
@@ -2019,6 +2074,7 @@ function initAppSettingsUI() {
   renderThemePicker();
   showSettingsSection(settingsSection);
   bindCalcSettings();
+  bindLayoutSettings();
   // Ya no hay selector de acento: queda el color propio de cada tema.
   window.InplaizeCanvasTheme?.setColor?.('auto');
   const themeGrid = document.getElementById('appearance-theme-grid');
@@ -2052,6 +2108,7 @@ function initAppSettingsUI() {
   });
 
   window.usualDesk.onAppSettingsChanged((s) => {
+    if (s && (s.tabBarLayout || s.tabShape)) applyStoredTabChrome(s);
     if (s && s.sidebarDensity) {
       applySidebarDensityToDom(s.sidebarDensity);
     }
@@ -2098,6 +2155,7 @@ async function loadInitialDockSettings() {
     applySidebarDensityToDom(s.sidebarDensity);
     applyDockHotkeyLabel(s);
     applyStoredCalcFormat(s);
+    applyStoredTabChrome(s);
   } catch {
     applySidebarDensityToDom('normal');
   }
@@ -2563,12 +2621,22 @@ async function init() {
     setTitleBadgeOnCard(shortcutId, count);
   });
   window.usualDesk.onOpenWebWindowKeys((keys, activeKey) => {
-    openWebWindowKeys = new Set(Array.isArray(keys) ? keys : []);
+    const nextKeys = new Set(Array.isArray(keys) ? keys : []);
+    let sameOpen = nextKeys.size === openWebWindowKeys.size;
+    if (sameOpen) {
+      for (const key of nextKeys) {
+        if (!openWebWindowKeys.has(key)) {
+          sameOpen = false;
+          break;
+        }
+      }
+    }
+    openWebWindowKeys = nextKeys;
     activeWebWindowKey = typeof activeKey === 'string' && activeKey ? activeKey : null;
     updateAllShortcutWebInactiveStates();
-    // Las cerraduras de arrastre sólo valen para ventanas abiertas; repintamos
-    // para re-enlazar los gestos en base al nuevo set de aperturas.
-    renderShortcuts();
+    // Mismo conjunto de ventanas: alcanza con mover is-active. Vaciar la barra
+    // recarga todos los iconos y se ve el parpadeo al pasar de un acceso a otro.
+    if (!sameOpen) renderShortcuts();
   });
   if (window.usualDesk.onFocusModeChanged) {
     window.usualDesk.onFocusModeChanged((state) => applyFocusModeStateToDock(state));
@@ -2778,14 +2846,15 @@ function applyWebInactiveClassToCard(card, shortcut) {
   }
   const windowOpen = [...openWebWindowKeys].some((key) => shortcutMatchesOpenKey(shortcut, key));
   const looseActive = !!(looseNavState && looseNavState.active);
-  const page = looseActive ? looseNavActivePage() : null;
-  const matchesPage = !!(page && findShortcutForLooseNavTab(page)?.id === shortcut.id);
-  const prendida = windowOpen || matchesPage;
+  // El perfil abierto es la sesión. Una búsqueda no enciende el acceso
+  // (Google) aunque la URL se parezca: el arco sale del icono del perfil.
   const selected =
-    matchesPage
-    || (!looseActive && windowOpen && !!activeWebWindowKey && shortcutMatchesOpenKey(shortcut, activeWebWindowKey));
-  card.classList.toggle('shortcut-web-inactive', !prendida);
-  card.classList.toggle('is-open', prendida);
+    !looseActive
+    && windowOpen
+    && !!activeWebWindowKey
+    && shortcutMatchesOpenKey(shortcut, activeWebWindowKey);
+  card.classList.toggle('shortcut-web-inactive', !windowOpen);
+  card.classList.toggle('is-open', windowOpen);
   card.classList.toggle('is-active', selected);
 }
 
@@ -3404,6 +3473,9 @@ function finishShortcutReorder(session, opts) {
   }
   if (shortcutsContainer) shortcutsContainer.classList.remove('reorder-active');
   document.documentElement.classList.remove('is-shortcut-reordering');
+  if (window.UsualDeskStripArrange && window.UsualDeskStripArrange.hideTrash) {
+    window.UsualDeskStripArrange.hideTrash();
+  }
   if (restore && session.originalIds) {
     moveShortcutCardsAnimated(() => restoreShortcutDomOrder(session.originalIds));
   }
@@ -3445,7 +3517,13 @@ function activateShortcutReorder(session) {
     if (shortcutReorder !== session || !session.active) return;
     positionReorderGhost(session);
     autoScrollShortcutsForReorder(session.lastX, session.lastY);
-    placeShortcutCardAtPointer(session.card, session.lastX, session.lastY);
+    const bar = document.getElementById('sidebar-chrome') || shortcutsContainer;
+    const hit = window.UsualDeskStripArrange && window.UsualDeskStripArrange.syncTrash
+      ? window.UsualDeskStripArrange.syncTrash(bar, session.lastX, session.lastY)
+      : null;
+    if (!hit || !hit.below) {
+      placeShortcutCardAtPointer(session.card, session.lastX, session.lastY);
+    }
     session.raf = requestAnimationFrame(loop);
   };
   session.raf = requestAnimationFrame(loop);
@@ -3468,11 +3546,20 @@ function onShortcutReorderEnd(session, event) {
   if (shortcutReorder !== session) return;
   if (event && event.pointerId != null && event.pointerId !== session.pointerId) return;
   const didDrag = session.active === true;
+  const trash = window.UsualDeskStripArrange && window.UsualDeskStripArrange.peekTrash
+    ? window.UsualDeskStripArrange.peekTrash()
+    : null;
+  const deleteId = didDrag && trash && trash.armed && session.card
+    ? session.card.dataset.shortcutId
+    : '';
   if (didDrag) {
     shortcutReorderSuppressClicksUntil = Date.now() + 500;
     if (typeof session.suppressClick === 'function') session.suppressClick();
   }
   finishShortcutReorder(session, { save: didDrag, restore: false });
+  if (deleteId) {
+    deleteShortcutById(deleteId).catch((err) => console.error('shortcut-delete', err));
+  }
 }
 
 function bindShortcutReorder(card, suppressClick) {
@@ -3571,6 +3658,10 @@ function applyShortcutsEditModeUi() {
 }
 
 function renderShortcuts() {
+  const gestures = window.UsualDeskStripGestures;
+  if (gestures && gestures.deferStripRebuild && gestures.deferStripRebuild(() => renderShortcuts())) {
+    return;
+  }
   window.UsualDeskWorkspace?.close();
   if (shortcutReorder) {
     finishShortcutReorder(shortcutReorder, {
@@ -3665,7 +3756,7 @@ function renderShortcuts() {
       bindShortcutReorder(card, () => {
         ignoreClickUntil = Date.now() + 500;
       });
-    } else if (shortcut.type === 'web' || shortcut.type === 'workspace') {
+    } else {
       const suppressMs =
         (window.UsualDeskStripGestures && window.UsualDeskStripGestures.SUPPRESS_CLICK_MS) || 900;
       bindDockShortcutGestures(card, shortcut, () => {
@@ -3726,6 +3817,45 @@ function updateAllShortcutFocusMemberStates() {
   });
 }
 
+function beginDockShortcutArrange(card, point) {
+  const arrange = window.UsualDeskStripArrange;
+  if (!arrange || typeof arrange.begin !== 'function' || shortcutReorder) return;
+  const p = point || {};
+  arrange.begin({
+    strip: shortcutsContainer,
+    item: card,
+    pointerId: p.pointerId,
+    x: p.clientX,
+    y: p.clientY,
+    onArm() {
+      setDragOperationActive(true);
+      if (!shortcutsEditMode) enterStripEditMode({ skipRender: true });
+      applyShortcutsEditModeUi();
+      const end = document.getElementById('strip-end-actions');
+      if (end) syncStripEndActions(end);
+    },
+    onEnd() {
+      setDragOperationActive(false);
+    },
+    onCancel() {
+      renderShortcuts();
+    },
+    onCommit({ deleteId }) {
+      const changed = commitShortcutOrderFromDom();
+      if (deleteId) {
+        deleteShortcutById(deleteId).catch((err) => console.error('shortcut-delete', err));
+        return;
+      }
+      if (changed && window.usualDesk && window.usualDesk.saveShortcuts) {
+        window.usualDesk.saveShortcuts(shortcuts).catch((err) => {
+          console.error('shortcut-order', err);
+        });
+      }
+      renderShortcuts();
+    },
+  });
+}
+
 function bindDockShortcutGestures(card, shortcut, suppressNextClick) {
   const gestures = window.UsualDeskStripGestures;
   if (!gestures || typeof gestures.bindIconStripGestures !== 'function') return;
@@ -3742,6 +3872,10 @@ function bindDockShortcutGestures(card, shortcut, suppressNextClick) {
           }
         }
       : null,
+    onArrange: (point) => {
+      suppressNextClick();
+      beginDockShortcutArrange(card, point);
+    },
     onLongPressFocus: shortcut.type === 'web'
       ? () => {
           suppressNextClick();
@@ -3890,13 +4024,6 @@ if (dockHomeBtn) {
   });
 }
 
-if (dockDownloadsBtn) {
-  dockDownloadsBtn.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    goToDockWelcomeHome('downloads').catch(() => {});
-  });
-}
 
 /* ---------------- Página de Historial ---------------- */
 
@@ -4226,8 +4353,16 @@ document.getElementById('downloads-expand-btn')?.addEventListener('click', () =>
   goToDockWelcomeHome('downloads').catch(() => {});
 });
 
+document.querySelector('.home-nav-item[data-home-nav="todos"]')?.addEventListener('click', () => {
+  goToDockWelcomeHome('todos').catch(() => {});
+});
+
 document.querySelector('.home-nav-item[data-home-nav="downloads"]')?.addEventListener('click', () => {
   goToDockWelcomeHome('downloads').catch(() => {});
+});
+
+document.querySelector('.home-nav-item[data-home-nav="calendar"]')?.addEventListener('click', () => {
+  goToDockWelcomeHome('calendar').catch(() => {});
 });
 
 window.goToDockWelcomeHome = goToDockWelcomeHome;
@@ -4932,7 +5067,7 @@ function computeViewportBoundsPayload() {
   // El dropdown de sugerencias no puede dibujarse sobre la vista nativa: en vez
   // de taparla, empujamos la página hacia abajo `inset` px y mostramos el
   // dropdown (DOM) en el hueco que queda bajo la barra.
-  const inset = (looseNavSuggestInset || 0) + (looseNavProfileMenuInset || 0);
+  const inset = (looseNavSuggestInset || 0) + (looseNavProfileMenuInset || 0) + (stripTrashInset || 0);
   const h = Math.max(0, Math.round(height) - inset);
   if (w <= 0 || h <= 0) return null;
   return {
@@ -4987,6 +5122,16 @@ window.__dockInvalidateLooseNavViewport = invalidateLooseNavViewport;
 const looseNavSuggest = { box: null, items: [], active: -1, seq: 0, inputEl: null, onCommit: null };
 let looseNavSuggestInset = 0;
 let looseNavProfileMenuInset = 0;
+let stripTrashInset = 0;
+
+function setStripTrashInset(px) {
+  const next = Math.max(0, Math.round(px || 0));
+  if (next === stripTrashInset) return;
+  stripTrashInset = next;
+  invalidateLooseNavViewport();
+}
+
+window.__dockSetStripTrashInset = setStripTrashInset;
 
 function setLooseNavProfileMenuInset(px) {
   const next = Math.max(0, Math.round(px || 0));
@@ -6143,6 +6288,7 @@ function renderLooseNavAccounts(state) {
     defaultPartition,
     looseNavAccountBusy,
     looseNavProfilesEditMode,
+    state.profileOrder || [],
     counts,
     accounts,
     chrome,
@@ -6213,9 +6359,10 @@ function renderLooseNavAccounts(state) {
     });
   }
 
+  const sorted = window.UsualDeskProfileRail?.sortByOrder(railItems, state.profileOrder) || railItems;
   const editing = looseNavProfilesEditMode;
-  const primary = railItems.find((item) => item.isDefault) || railItems[0] || null;
-  const rest = primary && !editing ? railItems.filter((item) => item !== primary) : railItems;
+  const primary = sorted.find((item) => item.isDefault) || sorted[0] || null;
+  const rest = primary && !editing ? sorted.filter((item) => item !== primary) : sorted;
   window.UsualDeskStripProfileSearch?.sync({
     profile: editing ? null : primary,
     mountAvatar: primary && !editing ? () => primary.mount() : null,
@@ -6227,10 +6374,10 @@ function renderLooseNavAccounts(state) {
     : { visible: rest, overflow: [] };
   for (const item of split.visible) looseNavAccountsRail.appendChild(item.mount());
   // Menú de tres puntos: gestionar tilde / riel aunque no haya overflow.
-  if (window.UsualDeskProfileRail && railItems.length > 1) {
+  if (window.UsualDeskProfileRail && sorted.length > 1) {
     window.UsualDeskProfileRail.mountMore(
       looseNavAccountsRail,
-      window.UsualDeskProfileRail.menuItems(split),
+      window.UsualDeskProfileRail.menuFromRail(sorted, split),
     );
   }
 }
@@ -6651,11 +6798,42 @@ function shortcutSessionId(shortcut) {
   return normalizeSessionId((shortcut && shortcut.sessionId) || '');
 }
 
+/** google.com, google.com.ar, google.es. No mail.google.com ni drive. */
+function isGoogleHomepageHost(host) {
+  return /^google\.[a-z]{2,}(?:\.[a-z]{2})?$/.test(String(host || '').replace(/^www\./, ''));
+}
+
+/** /webhp es la misma portada. /search es otra página. */
+function googleSurfacePath(pathname) {
+  const path = String(pathname || '').replace(/\/+$/, '').toLowerCase() || '/';
+  return path === '/webhp' ? '/' : path;
+}
+
+function isGoogleSearchPath(pathname) {
+  const path = googleSurfacePath(pathname);
+  return path === '/search' || path.startsWith('/search/');
+}
+
 function urlsMatchShortcut(liveUrl, savedUrl) {
   const live = normalizeUrlKey(liveUrl);
   const saved = normalizeUrlKey(savedUrl);
   if (!live || !saved) return false;
   if (live === saved) return true;
+  try {
+    const a = new URL(live.startsWith('http') ? live : `https://${live}`);
+    const b = new URL(saved.startsWith('http') ? saved : `https://${saved}`);
+    const hostA = a.hostname.replace(/^www\./, '');
+    const hostB = b.hostname.replace(/^www\./, '');
+    if (hostA === hostB && isGoogleHomepageHost(hostA)) {
+      const pathA = googleSurfacePath(a.pathname);
+      const pathB = googleSurfacePath(b.pathname);
+      // Una búsqueda es del perfil. El acceso de Google no se queda con otra búsqueda.
+      if (isGoogleSearchPath(a.pathname) || isGoogleSearchPath(b.pathname)) return false;
+      if (pathA !== pathB && (pathA === '/' || pathB === '/')) return false;
+    }
+  } catch {
+    /* sigue la comparación de texto */
+  }
   if (live.startsWith(`${saved}/`) || saved.startsWith(`${live}/`)) return true;
   try {
     const a = new URL(live.startsWith('http') ? live : `https://${live}`);

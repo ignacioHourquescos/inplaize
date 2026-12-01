@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { ipcMain, BrowserWindow, dialog, app, shell } = require('electron');
+const { ipcMain, BrowserWindow, dialog, app, shell, webContents } = require('electron');
 
 const {
 
@@ -94,6 +94,12 @@ const IPC_CHANNELS = [
   'get-shortcuts',
 
   'save-shortcuts',
+
+  'reorder-shortcuts',
+
+  'delete-shortcut',
+
+  'set-strip-drop-inset',
 
   'pick-app-or-shortcut',
 
@@ -336,11 +342,40 @@ function pinSessionsMatch(pinSession, shortcutSession) {
   return blank(a) && blank(b);
 }
 
+function isGoogleHomepageHost(host) {
+  return /^google\.[a-z]{2,}(?:\.[a-z]{2})?$/.test(String(host || '').replace(/^www\./, ''));
+}
+
+function googleSurfacePath(pathname) {
+  const path = String(pathname || '').replace(/\/+$/, '').toLowerCase() || '/';
+  return path === '/webhp' ? '/' : path;
+}
+
+function isGoogleSearchPath(pathname) {
+  const path = googleSurfacePath(pathname);
+  return path === '/search' || path.startsWith('/search/');
+}
+
 function pinUrlsMatch(liveUrl, savedUrl, normalizeUrlKey) {
   const live = normalizeUrlKey(liveUrl);
   const saved = normalizeUrlKey(savedUrl);
   if (!live || !saved) return false;
-  if (live === saved || live.startsWith(`${saved}/`) || saved.startsWith(`${live}/`)) return true;
+  if (live === saved) return true;
+  try {
+    const a = new URL(live);
+    const b = new URL(saved);
+    const hostA = a.hostname.replace(/^www\./, '');
+    const hostB = b.hostname.replace(/^www\./, '');
+    if (hostA === hostB && isGoogleHomepageHost(hostA)) {
+      const pathA = googleSurfacePath(a.pathname);
+      const pathB = googleSurfacePath(b.pathname);
+      if (isGoogleSearchPath(a.pathname) || isGoogleSearchPath(b.pathname)) return false;
+      if (pathA !== pathB && (pathA === '/' || pathB === '/')) return false;
+    }
+  } catch {
+    /* sigue la comparación de texto */
+  }
+  if (live.startsWith(`${saved}/`) || saved.startsWith(`${live}/`)) return true;
   try {
     const a = new URL(live);
     const b = new URL(saved);
@@ -1212,6 +1247,68 @@ function registerIpcHandlers(state) {
 
   });
 
+  ipcMain.handle('reorder-shortcuts', (_event, ids) => {
+    if (!Array.isArray(ids)) return false;
+    const list = loadShortcuts();
+    const byId = new Map(list.map((item) => [String(item && item.id), item]));
+    const next = [];
+    const seen = new Set();
+    for (const id of ids) {
+      const item = byId.get(String(id));
+      if (!item || seen.has(item)) continue;
+      seen.add(item);
+      next.push(item);
+    }
+    for (const item of list) {
+      if (!seen.has(item)) next.push(item);
+    }
+    if (next.length !== list.length) return false;
+    const changed = next.some((item, index) => item !== list[index]);
+    if (!changed) return false;
+    pushUndoBeforeChange();
+    saveShortcuts(next);
+    broadcastShortcutsChanged();
+    return true;
+  });
+
+  ipcMain.handle('delete-shortcut', (_event, id) => {
+    const sid = String(id ?? '');
+    if (!sid) return false;
+    const list = loadShortcuts();
+    if (!list.some((item) => item && String(item.id) === sid)) return false;
+    const before = list.length;
+    pushUndoBeforeChange();
+    saveShortcuts(list.filter((item) => !item || String(item.id) !== sid));
+    trackCountChange(before, loadShortcuts().length, 'shortcut_created', 'shortcut_deleted');
+    broadcastShortcutsChanged();
+    return true;
+  });
+
+  ipcMain.handle('set-strip-drop-inset', (event, px) => {
+    const n = Math.max(0, Math.round(Number(px) || 0));
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return false;
+    try {
+      const shellApi = require('./web-shell');
+      if (shellApi.getShellWindow && shellApi.getShellWindow() === win && shellApi.setStripDropInset) {
+        shellApi.setStripDropInset(n);
+        return true;
+      }
+    } catch {
+      /* noop */
+    }
+    try {
+      const detachedApi = require('./detached-web-frame');
+      if (win.__usualDeskDetachedChromeHost && detachedApi.setStripDropInset) {
+        detachedApi.setStripDropInset(win, n);
+        return true;
+      }
+    } catch {
+      /* noop */
+    }
+    return false;
+  });
+
 
 
   ipcMain.handle('pick-app-or-shortcut', async () => {
@@ -1499,10 +1596,24 @@ function registerIpcHandlers(state) {
 
     }
 
-    if (win && !win.isDestroyed()) {
+    for (const contents of webContents.getAllWebContents()) {
+      if (!contents || contents.isDestroyed()) continue;
+      try {
+        contents.send('app-settings-changed', next);
+      } catch {
+        /* la ventana se está cerrando */
+      }
+    }
 
-      win.webContents.send('app-settings-changed', next);
-
+    if (
+      Object.prototype.hasOwnProperty.call(p, 'tabBarLayout')
+      || Object.prototype.hasOwnProperty.call(p, 'tabShape')
+    ) {
+      try {
+        require('./detached-web-frame').setTabChromePrefs(next);
+      } catch {
+        /* sin ventanas de accesos */
+      }
     }
 
     return next;
@@ -1682,9 +1793,9 @@ function registerIpcHandlers(state) {
     // Recibir archivos desde el teléfono (QR en el panel de descargas).
     const phoneUpload = require('./phone-upload-server');
     phoneUpload.startPhoneUploadServer().catch(() => {});
-    ipcMain.handle('phone-upload-get-info', (_event, qrColor) => {
+    ipcMain.handle('phone-upload-get-info', () => {
       analytics.track('phone_upload_opened');
-      return phoneUpload.getConnectInfo(qrColor);
+      return phoneUpload.getConnectInfo();
     });
   }
 

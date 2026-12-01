@@ -85,6 +85,36 @@ async function showAppMessageBox(host, opts) {
  * Lleva una BrowserWindow al frente; en Windows a menudo hace falta varios pasos.
  * @param {Electron.BrowserWindow} win
  */
+/**
+ * Lleva al frente una ventana que ya es de esta app, una sola vez.
+ * `forceWindowForeground` insiste durante 400 ms y la ventana que se deja
+ * atrás vuelve a recibir focus: la barra parpadea entre los dos accesos.
+ * @param {Electron.BrowserWindow} win
+ */
+function focusAppWindow(win) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    if (win.isMinimized()) win.restore();
+  } catch {
+    /* noop */
+  }
+  try {
+    win.show();
+  } catch {
+    /* noop */
+  }
+  try {
+    win.moveTop();
+  } catch {
+    /* noop */
+  }
+  try {
+    win.focus();
+  } catch {
+    /* noop */
+  }
+}
+
 function forceWindowForeground(win) {
   if (!win || win.isDestroyed()) return;
   try {
@@ -205,6 +235,7 @@ function raiseAlwaysOnTopWindow(win) {
 
 module.exports = {
   forceWindowForeground,
+  focusAppWindow,
   raiseAlwaysOnTopWindow,
   systemDialogOpen,
   suspendDockTop,

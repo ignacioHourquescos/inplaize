@@ -1,6 +1,6 @@
 {
   "name": "inplaize",
-  "version": "1.6.8",
+  "version": "1.6.9",
   "description": "Floating dock of quick-access shortcuts for your desktop",
   "main": "main/index.js",
   "scripts": {
@@ -59,7 +59,8 @@
       "shortcutName": "inplaize",
       "installerIcon": "assets/icon.ico",
       "uninstallerIcon": "assets/icon.ico",
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "include": "installer/close-running-app.nsh"
     },
     "mac": {
       "target": "dmg",

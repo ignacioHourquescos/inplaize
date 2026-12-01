@@ -400,6 +400,7 @@ namespace Inplaize.Setup
             }
 
             installing = true;
+            CloseRunningApp();
             int exitCode;
             try
             {
@@ -425,6 +426,61 @@ namespace Inplaize.Setup
             Files.Delete(setup);
             if (exitCode != 0) throw new InstallException("install", exitCode);
             LaunchInstalledApp();
+        }
+
+        /// <summary>
+        /// Cierra la copia instalada antes de reemplazarla. En la 1.6.8 el
+        /// instalador chico bajaba bien y después se cortaba: con inplaize
+        /// abierto no se podían borrar los archivos viejos.
+        /// </summary>
+        void CloseRunningApp()
+        {
+            if (dryRun) return;
+            string name = BuildInfo.AppProcessName;
+            TryCloseApp(name, false);
+            if (!WaitForAppExit(name, 3000)) TryCloseApp(name, true);
+            WaitForAppExit(name, 3000);
+            Thread.Sleep(500);
+        }
+
+        void TryCloseApp(string name, bool force)
+        {
+            Process[] found;
+            try
+            {
+                found = Process.GetProcessesByName(name);
+            }
+            catch (Exception)
+            {
+                return;
+            }
+            foreach (Process process in found)
+            {
+                try
+                {
+                    if (force) process.Kill();
+                    else process.CloseMainWindow();
+                }
+                catch (Exception)
+                {
+                    // Ya se cerró, o Windows no deja: el instalador completo lo reintenta.
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+        }
+
+        bool WaitForAppExit(string name, int timeoutMs)
+        {
+            int steps = timeoutMs / 150;
+            for (int i = 0; i < steps; i++)
+            {
+                if (!ProcessRunning(name)) return true;
+                Thread.Sleep(150);
+            }
+            return !ProcessRunning(name);
         }
 
         /// <summary>La app instalada. El instalador de NSIS la deja en Programs\inplaize.</summary>

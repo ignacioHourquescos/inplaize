@@ -116,7 +116,7 @@
     network: 'No se pudo descargar inplaize. Revisá la conexión y probá de nuevo.',
     disk: 'No se pudo guardar la descarga. Fijate que haya lugar en el disco y probá de nuevo.',
     signature: 'La descarga no pasó la verificación de firma, así que no se instaló.',
-    install: 'La instalación no terminó. Probá de nuevo o bajá el instalador completo.',
+    install: 'La instalación no terminó. Si inplaize sigue abierto, cerralo y probá de nuevo, o bajá el instalador completo.',
   };
 
   /** ---------------- La computadora ---------------- */

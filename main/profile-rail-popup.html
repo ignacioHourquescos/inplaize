@@ -4,14 +4,40 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Perfiles</title>
+  <link rel="stylesheet" href="../themes.css" />
+  <link rel="stylesheet" href="../shape-square.css" />
   <style>
     :root {
       color-scheme: dark;
-      --bg: #1c1b22;
-      --border: rgba(255, 255, 255, 0.12);
-      --text: #f2f2f4;
-      --muted: rgba(242, 242, 244, 0.55);
-      --hover: rgba(255, 255, 255, 0.08);
+      --menu-bg: #121216;
+      --menu-border: #33333d;
+      --menu-text: #e8e8ef;
+      --menu-muted: #c8c8d4;
+      --menu-hover: #36363f;
+      --menu-soft: rgba(255, 255, 255, 0.08);
+      --menu-line: rgba(255, 255, 255, 0.38);
+      --menu-line-hot: rgba(255, 255, 255, 0.72);
+      --menu-slot: rgba(255, 255, 255, 0.04);
+      --menu-slot-hot: rgba(255, 255, 255, 0.09);
+      --menu-chip: rgba(255, 255, 255, 0.12);
+      --menu-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+    }
+    html[data-ui-theme] {
+      --menu-bg: var(--ud-chrome-strip-bg);
+      --menu-border: var(--ud-chrome-strip-border);
+      --menu-text: var(--ud-chrome-text);
+      --menu-muted: var(--ud-chrome-seg-muted);
+      --menu-hover: var(--ud-chrome-icon-bg-hover);
+      --menu-soft: color-mix(in srgb, var(--ud-chrome-text) 8%, transparent);
+      --menu-line: color-mix(in srgb, var(--ud-chrome-text) 38%, transparent);
+      --menu-line-hot: color-mix(in srgb, var(--ud-chrome-text) 72%, transparent);
+      --menu-slot: color-mix(in srgb, var(--ud-chrome-text) 5%, transparent);
+      --menu-slot-hot: color-mix(in srgb, var(--ud-chrome-text) 10%, transparent);
+      --menu-chip: color-mix(in srgb, var(--ud-chrome-text) 12%, transparent);
+    }
+    html[data-canvas-theme='light'] {
+      color-scheme: light;
+      --menu-shadow: 0 18px 44px rgba(20, 20, 40, 0.18);
     }
     html,
     body {
@@ -21,7 +47,7 @@
       overflow: hidden;
       background: transparent;
       font: 13px/1.3 "IBM Plex Sans", "Segoe UI", sans-serif;
-      color: var(--text);
+      color: var(--menu-text);
       -webkit-user-select: none;
       user-select: none;
     }
@@ -31,11 +57,11 @@
       max-height: 100%;
       overflow: auto;
       padding: 6px;
-      border: 1px solid var(--border);
+      border: 1px solid var(--menu-border);
       border-top: none;
       border-radius: 0 0 12px 12px;
-      background: var(--bg);
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+      background: var(--menu-bg);
+      box-shadow: var(--menu-shadow);
       transform-origin: top center;
       animation: slide-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
@@ -54,10 +80,40 @@
         animation: none;
       }
     }
+    .slot {
+      margin: 0 0 8px;
+      padding: 8px 6px 4px;
+      border: 1px dashed var(--menu-line);
+      border-radius: 10px;
+      background: var(--menu-slot);
+    }
+    .menu.is-reordering .slot,
+    .slot.is-hot {
+      border-color: var(--menu-line-hot);
+      background: var(--menu-slot-hot);
+    }
+    .slot-kicker,
+    .slot-hint {
+      display: block;
+      padding: 0 6px;
+    }
+    .slot-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+    .slot-hint {
+      margin: 2px 0 6px;
+      font-size: 11px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--menu-muted);
+    }
     .item {
       display: flex;
       align-items: center;
       gap: 10px;
+      box-sizing: border-box;
       width: 100%;
       margin: 0;
       padding: 6px 8px;
@@ -67,11 +123,36 @@
       color: inherit;
       font: inherit;
       text-align: left;
-      cursor: pointer;
+      cursor: grab;
+    }
+    .item.is-default {
+      background: var(--menu-soft);
     }
     .item:hover,
-    .item.is-active {
-      background: var(--hover);
+    .item.is-active,
+    .item.is-default:hover {
+      background: var(--menu-hover);
+    }
+    .menu.is-reordering,
+    .menu.is-reordering * {
+      cursor: grabbing;
+    }
+    .menu.is-reordering .arrow,
+    .menu.is-reordering .arrow * {
+      cursor: pointer;
+    }
+    .item.is-dragging {
+      opacity: 0.45;
+    }
+    .badge {
+      font-size: 10px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+      color: var(--menu-text);
+      background: var(--menu-chip);
+      border-radius: 999px;
+      padding: 1px 6px;
+      width: fit-content;
     }
     .check {
       flex: 0 0 14px;
@@ -122,7 +203,38 @@
     }
     .detail {
       font-size: 11px;
-      color: var(--muted);
+      color: var(--menu-muted);
+    }
+    .arrows {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      margin-left: auto;
+    }
+    .arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 14px;
+      padding: 0;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--menu-muted);
+      cursor: pointer;
+    }
+    .arrow svg {
+      display: block;
+    }
+    .arrow:hover:not(:disabled) {
+      background: var(--menu-chip);
+      color: var(--menu-text);
+    }
+    .arrow:disabled {
+      opacity: 0.28;
+      cursor: default;
     }
   </style>
 </head>

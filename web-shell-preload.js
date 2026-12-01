@@ -36,6 +36,11 @@ contextBridge.exposeInMainWorld('usualDeskShell', {
       partition: target && target.partition ? String(target.partition) : '',
       chromeDirectory: target && target.chromeDirectory ? String(target.chromeDirectory) : '',
     }),
+  looseNavReorderProfiles: (partitions) =>
+    ipcRenderer.invoke(
+      'loose-nav-reorder-profiles',
+      Array.isArray(partitions) ? partitions.map(String) : [],
+    ),
   popupProfileRail: (payload) => ipcRenderer.invoke('profile-rail-popup', payload || {}),
   popupStripSearch: (payload) => ipcRenderer.invoke('strip-search-popup', payload || {}),
   onLooseNavState: (callback) => {
@@ -45,6 +50,10 @@ contextBridge.exposeInMainWorld('usualDeskShell', {
   openAddShortcut: () => ipcRenderer.invoke('chrome-open-add-shortcut'),
   openAppearance: () => ipcRenderer.invoke('chrome-open-appearance'),
   enterShortcutsEditMode: () => ipcRenderer.invoke('chrome-enter-shortcuts-edit-mode'),
+  reorderShortcuts: (ids) =>
+    ipcRenderer.invoke('reorder-shortcuts', Array.isArray(ids) ? ids.map(String) : []),
+  deleteShortcut: (id) => ipcRenderer.invoke('delete-shortcut', id == null ? '' : String(id)),
+  setStripDropInset: (px) => ipcRenderer.invoke('set-strip-drop-inset', Math.max(0, Math.round(Number(px) || 0))),
   collapseDockSidebar: () => ipcRenderer.invoke('collapse-sidebar'),
   closeApp: () => ipcRenderer.invoke('close-app'),
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
@@ -89,3 +98,35 @@ contextBridge.exposeInMainWorld('usualDeskShell', {
     }
   },
 });
+
+(function installInplaizeShape() {
+  const paint = (prefs) => {
+    const root = document.documentElement;
+    if (!root || !prefs) return false;
+    root.setAttribute('data-tab-shape', prefs.tabShape === 'rounded' ? 'rounded' : 'square');
+    if (prefs.tabBarLayout === 'stack' || prefs.tabBarLayout === 'side') {
+      root.setAttribute('data-tab-layout', prefs.tabBarLayout);
+    }
+    return true;
+  };
+  let prefs = null;
+  try {
+    prefs = ipcRenderer.sendSync('tab-chrome-prefs-sync');
+  } catch {
+    prefs = null;
+  }
+  if (!paint(prefs)) {
+    const obs = new MutationObserver(() => {
+      if (paint(prefs)) obs.disconnect();
+    });
+    try {
+      obs.observe(document, { childList: true, subtree: true });
+    } catch {
+      /* el documento todavía no se puede observar */
+    }
+  }
+  ipcRenderer.on('app-settings-changed', (_event, settings) => {
+    if (settings) prefs = settings;
+    paint(prefs);
+  });
+})();

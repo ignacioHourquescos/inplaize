@@ -9,8 +9,8 @@
   justify-content: flex-start;
   align-items: stretch;
   overflow: auto;
-  /* El menú de la izquierda ya separa la página del borde. */
-  padding: 12px 28px 24px 8px;
+  /* El riel llega hasta el divisor; un poco de aire antes del primer chip. */
+  padding: 15px 28px 24px 10px;
   box-sizing: border-box;
   color: var(--ud-chrome-text);
   -webkit-app-region: no-drag;
@@ -26,7 +26,7 @@
   border-radius: 8px;
 }
 
-.notes-segments {
+.notes-segments-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -34,6 +34,55 @@
   flex: 0 0 auto;
   margin: 0 0 4px;
   padding: 0 0 8px;
+}
+
+.notes-segments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 0;
+}
+
+.notes-segment-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--ud-chrome-strip-border, rgba(255, 255, 255, 0.12));
+  background: transparent;
+  color: var(--ud-chrome-seg-muted, #9ca3af);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.notes-segment-add svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.notes-segment-add:hover {
+  color: var(--ud-chrome-text, #ececf1);
+  background: var(--ud-chrome-soft-hover, rgba(255, 255, 255, 0.06));
+}
+
+.notes-segment-add:focus-visible {
+  outline: 2px solid var(--accent, #7c5cff);
+  outline-offset: 1px;
+}
+
+.notes-segment-add:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .notes-segment-chip,

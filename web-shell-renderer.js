@@ -151,13 +151,43 @@ function bindFileDragSpringTarget(btn, shortcutId) {
   });
 }
 
+/** Mismos accesos, en el mismo orden: solo se mueven las clases, sin vaciar la barra. */
+function patchExistingChromeStrip(items) {
+  const buttons = [...strip.querySelectorAll(':scope > .shell-shortcut-cell > .shell-shortcut-item')];
+  if (!items.length || buttons.length !== items.length) return false;
+  for (let i = 0; i < items.length; i += 1) {
+    const btn = buttons[i];
+    const it = items[i];
+    const name = it.name || (it.type === 'app' ? 'Aplicación' : 'Web');
+    if (btn.dataset.shortcutId !== String(it.id)) return false;
+    if ((btn.getAttribute('aria-label') || '') !== name) return false;
+  }
+  for (let i = 0; i < items.length; i += 1) {
+    const btn = buttons[i];
+    const it = items[i];
+    btn.classList.toggle('is-active', !!it.isActive);
+    btn.classList.toggle('is-open', !!it.isOpen);
+    btn.classList.toggle('shell-shortcut-inactive', it.type === 'web' && !it.isOpen);
+    btn.classList.toggle('shell-focus-member', !!it.isFocusMember);
+  }
+  return true;
+}
+
 function renderChrome(payload) {
+  const gestures = window.UsualDeskStripGestures;
+  if (gestures && gestures.deferStripRebuild && gestures.deferStripRebuild(() => renderChrome(payload))) {
+    return;
+  }
   window.UsualDeskWorkspace?.close();
   if (payload && payload.focusMode) {
     applyFocusModeToDom(payload.focusMode);
   }
   const items = payload && Array.isArray(payload.items) ? payload.items : [];
   if (!strip) return;
+  if (patchExistingChromeStrip(items)) {
+    if (stripArrange) stripArrange.paint();
+    return;
+  }
   stripEndActionsEl?.remove();
   strip.innerHTML = '';
   stripHasShortcuts = items.length > 0;
@@ -168,6 +198,7 @@ function renderChrome(payload) {
     span.textContent = 'Sin accesos directos';
     strip.appendChild(span);
     appendStripTrailing();
+    if (stripArrange) stripArrange.paint();
     return;
   }
   for (const it of items) {
@@ -226,29 +257,31 @@ function renderChrome(payload) {
       window.usualDeskShell.activateShortcut(it.id);
     });
 
-    if (canClose || canFocusGesture) {
-      const gestures = window.UsualDeskStripGestures;
-      if (gestures && typeof gestures.bindIconStripGestures === 'function') {
-        gestures.bindIconStripGestures(btn, {
-          onClose: canClose
-            ? () => {
-                ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
-                window.usualDeskShell.closeTab(String(it.mapKey));
-              }
-            : null,
-          onLongPressFocus: canFocusGesture
-            ? () => {
-                ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
-                window.usualDeskShell
-                  .toggleFocusModeMember(String(it.id))
-                  .catch(() => {});
-              }
-            : null,
-          suppressNextActivation: () => {
-            ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
-          },
-        });
-      }
+    const gestures = window.UsualDeskStripGestures;
+    if (gestures && typeof gestures.bindIconStripGestures === 'function') {
+      gestures.bindIconStripGestures(btn, {
+        onClose: canClose
+          ? () => {
+              ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
+              window.usualDeskShell.closeTab(String(it.mapKey));
+            }
+          : null,
+        onArrange: (point) => {
+          ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
+          if (stripArrange) stripArrange.start(btn, point);
+        },
+        onLongPressFocus: canFocusGesture
+          ? () => {
+              ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
+              window.usualDeskShell
+                .toggleFocusModeMember(String(it.id))
+                .catch(() => {});
+            }
+          : null,
+        suppressNextActivation: () => {
+          ignoreClickUntil = Date.now() + SUPPRESS_CLICK_MS;
+        },
+      });
     }
 
     if (isWeb) {
@@ -260,11 +293,13 @@ function renderChrome(payload) {
     strip.appendChild(cell);
   }
   appendStripTrailing();
+  if (stripArrange) stripArrange.paint();
 }
 
 const stripEndActionsEl = document.getElementById('strip-end-actions');
 let stripHasShortcuts = false;
 let stripEditMode = false;
+let stripArrange = null;
 
 function appendStripTrailing() {
   if (stripEndActionsEl) strip.appendChild(stripEndActionsEl);
@@ -274,13 +309,41 @@ function appendStripTrailing() {
  * A la derecha: solo el lápiz en uso normal; mientras el dock está en modo
  * edición, "+" y a su derecha "listo". Sin accesos, solo el "+".
  */
+function arrangeModeOn() {
+  return !!(stripArrange && stripArrange.isOn());
+}
+
 function syncStripEndActions() {
+  const editing = stripEditMode || arrangeModeOn();
   const addBtn = stripEndActionsEl?.querySelector('#strip-add-new');
   const editBtn = stripEndActionsEl?.querySelector('#strip-edit-toggle');
   const doneBtn = stripEndActionsEl?.querySelector('#strip-edit-done');
-  if (addBtn) addBtn.hidden = stripHasShortcuts && !stripEditMode;
-  if (editBtn) editBtn.hidden = !stripHasShortcuts || stripEditMode;
-  if (doneBtn) doneBtn.hidden = !stripEditMode;
+  if (addBtn) addBtn.hidden = stripHasShortcuts && !editing;
+  if (editBtn) editBtn.hidden = !stripHasShortcuts || editing;
+  if (doneBtn) doneBtn.hidden = !editing;
+}
+
+if (strip && window.UsualDeskStripArrange && window.UsualDeskStripArrange.installHoldArrange) {
+  stripArrange = window.UsualDeskStripArrange.installHoldArrange({
+    strip,
+    onMode() {
+      syncStripEndActions();
+    },
+    onCommit({ ids, deleteId }) {
+      const api = window.usualDeskShell;
+      window.__stripRebuild = null;
+      if (!api) return;
+      const order = Array.isArray(ids) ? ids : [];
+      const task = deleteId
+        ? api
+            .reorderShortcuts(order.filter((id) => String(id) !== String(deleteId)))
+            .then(() => api.deleteShortcut(deleteId))
+        : api.reorderShortcuts(order);
+      Promise.resolve(task)
+        .catch(() => {})
+        .then(() => refreshChromeFromMain());
+    },
+  });
 }
 
 window.usualDeskShell.onShortcutsEditModeSync?.((on) => {
@@ -342,20 +405,14 @@ document.getElementById('strip-edit-toggle')?.addEventListener('click', () => {
 });
 
 document.getElementById('strip-edit-done')?.addEventListener('click', () => {
-  window.usualDeskShell.requestExitShortcutEditMode?.().catch(() => {});
+  if (stripArrange && stripArrange.isOn()) stripArrange.exit();
+  if (stripEditMode) window.usualDeskShell.requestExitShortcutEditMode?.().catch(() => {});
 });
 
 const shellHomeBtn = document.getElementById('shell-home-btn');
 if (shellHomeBtn && window.usualDeskShell.openDockWelcomeHome) {
   shellHomeBtn.addEventListener('click', () => {
     window.usualDeskShell.openDockWelcomeHome('todos').catch(() => {});
-  });
-}
-
-const shellDownloadsBtn = document.getElementById('shell-downloads-btn');
-if (shellDownloadsBtn && window.usualDeskShell.openDockWelcomeHome) {
-  shellDownloadsBtn.addEventListener('click', () => {
-    window.usualDeskShell.openDockWelcomeHome('downloads').catch(() => {});
   });
 }
 

@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('path');
-const { BrowserWindow, BrowserView, WebContentsView, session, app, ipcMain } = require('electron');
+const { BrowserWindow, BrowserView, WebContentsView, session, app, ipcMain, screen } = require('electron');
 const { APP_NAME, appIconFile, brandWindow } = require('./app-identity');
 const { webMapKey, normalizeUrlKey } = require('./web-map-key');
 const { loadShortcuts } = require('./shortcuts-store');
@@ -22,8 +22,36 @@ const { applyTabNavigation, pickPageFavicon } = require('./web-favicon');
 const DETACHED_CHROME_H = 58;
 /** Pestañas y dirección en una fila. Debe coincidir con --ud-chrome-search-h. */
 const DETACHED_TABSTRIP_H = 48;
+/** Vista clásica. Deben coincidir con --ud-chrome-tabs-row-h y --ud-chrome-url-row-h. */
+const DETACHED_TABS_ROW_H = 40;
+const DETACHED_URL_ROW_H = 48;
 /** La dirección se esconde al scrollear, pero la fila no cambia de alto. */
 const DETACHED_TABS_ONLY_H = 48;
+
+/** null hasta leer app-settings. side = misma fila; stack = pestañas arriba. */
+let tabBarLayout = null;
+
+function currentTabBarLayout() {
+  if (tabBarLayout == null) {
+    try {
+      const settings = require('./app-settings-store').loadAppSettings();
+      tabBarLayout = settings.tabBarLayout === 'stack' ? 'stack' : 'side';
+    } catch {
+      tabBarLayout = 'side';
+    }
+  }
+  return tabBarLayout;
+}
+
+function searchRowHeight(host) {
+  const stacked = currentTabBarLayout() === 'stack'
+    && hostShowsTabChrome(host)
+    && !(host && host.__usualDeskAddressPeek)
+    && !(host && host.__usualDeskUrlCompose);
+  if (!stacked) return DETACHED_TABSTRIP_H;
+  if (host && host.__usualDeskUrlBarHidden) return DETACHED_TABS_ROW_H;
+  return DETACHED_TABS_ROW_H + DETACHED_URL_ROW_H;
+}
 
 const WEB_NOTIFICATION_FOCUS_PRELOAD = path.join(__dirname, 'web-notification-focus-preload.js');
 
@@ -278,13 +306,37 @@ function hostSearchRowVisible(host) {
 
 function chromeHeightFor(host) {
   /* Sin pestañas extra ni buscador pedido, la página pega a la franja de iconos. */
-  if (!hostSearchRowVisible(host)) {
-    return DETACHED_CHROME_H;
+  let base = DETACHED_CHROME_H;
+  if (hostSearchRowVisible(host)) base += searchRowHeight(host);
+  const extra = host && host.__usualDeskStripDropInset ? host.__usualDeskStripDropInset : 0;
+  return base + extra;
+}
+
+/** Guarda la disposición y recoloca la página de cada ventana abierta. */
+function setTabChromePrefs(prefs) {
+  if (prefs && (prefs.tabBarLayout === 'stack' || prefs.tabBarLayout === 'side')) {
+    tabBarLayout = prefs.tabBarLayout;
+  } else {
+    tabBarLayout = null;
   }
-  if (host && host.__usualDeskUrlBarHidden && hostShowsTabChrome(host)) {
-    return DETACHED_CHROME_H + DETACHED_TABS_ONLY_H;
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w || w.isDestroyed() || !w.__usualDeskDetachedChromeHost) continue;
+    layoutActiveTabView(w);
   }
-  return DETACHED_CHROME_H + DETACHED_TABSTRIP_H;
+  try {
+    require('./embed-app-host').refitOpenGuests();
+  } catch {
+    /* sin ventanas embebidas */
+  }
+}
+
+/** Baja la página para dejar ver el tachito bajo la franja. */
+function setStripDropInset(host, px) {
+  if (!host || host.isDestroyed() || !host.__usualDeskDetachedChromeHost) return;
+  const next = Math.max(0, Math.round(Number(px) || 0));
+  if ((host.__usualDeskStripDropInset || 0) === next) return;
+  host.__usualDeskStripDropInset = next;
+  layoutActiveTabView(host);
 }
 
 /** La cruz ocultó la fila de pestañas. El BrowserView no debe reservar ese alto. */
@@ -390,6 +442,8 @@ function layoutActiveTabView(host) {
   if (!state) return;
   const tab = state.tabs.get(state.activeId);
   if (!tab) return;
+  const gen = (host.__usualDeskLayoutGen || 0) + 1;
+  host.__usualDeskLayoutGen = gen;
   placeActiveTabView(host, tab, chromeHeightFor(host));
   // El alto real del buscador manda: si la página quedó encima, se corre.
   host.webContents
@@ -403,7 +457,7 @@ function layoutActiveTabView(host) {
       true,
     )
     .then((measured) => {
-      if (host.isDestroyed()) return;
+      if (host.isDestroyed() || host.__usualDeskLayoutGen !== gen) return;
       const live = tabStateOf(host);
       const current = live && live.tabs.get(live.activeId);
       if (!current || current.id !== tab.id) return;
@@ -412,7 +466,8 @@ function layoutActiveTabView(host) {
         return;
       }
       if (!measured) return;
-      placeActiveTabView(host, current, measured);
+      const extra = host.__usualDeskStripDropInset || 0;
+      placeActiveTabView(host, current, measured + extra);
     })
     .catch(() => {});
   try {
@@ -545,6 +600,13 @@ function pinTitleFor(tab) {
   }
 }
 
+/** Una carpeta (workspace) abre cada web guardada como pestaña de la misma ventana. */
+function hostIsWorkspace(host) {
+  if (!host) return false;
+  if (host.__usualDeskWorkspace) return true;
+  return String(host.__usualDeskDetachedOwnMapKey || '').startsWith('workspace:');
+}
+
 function buildTabsPayload(host) {
   const state = tabStateOf(host);
   if (!state) return { tabs: [] };
@@ -573,6 +635,7 @@ function buildTabsPayload(host) {
     tabs,
     embedded: !!(host && host.__usualDeskEmbeddedDesktop),
     addressPeek: !!(host && host.__usualDeskAddressPeek) && !hostShowsTabChrome(host),
+    workspace: hostIsWorkspace(host),
   };
 }
 
@@ -989,6 +1052,9 @@ function registerDetachedFrameIpc() {
         setSearchRevealed(win, arg === true);
         return true;
       }
+      case 'chrome-relayout':
+        layoutActiveTabView(win);
+        return true;
       case 'set-nav-row-hidden': {
         setNavRowHidden(win, arg === true);
         return true;
@@ -1235,16 +1301,167 @@ async function hibernateHost(host) {
  * @param {Electron.BrowserWindow} host
  * @returns {boolean}
  */
-/** La ventana nace con show:false. Hay que mostrarla aunque ready-to-show ya haya pasado. */
-function revealDetachedHost(host) {
-  if (!host || host.isDestroyed()) return;
+/**
+ * Ocupa el área de trabajo sin maximizar. Una ventana transparente maximizada
+ * en Windows se rellena de negro.
+ * @param {Electron.BrowserWindow} host
+ */
+function whenHostMaximized(host) {
+  if (!host || host.isDestroyed()) return Promise.resolve();
   try {
     if (host.isMinimized()) host.restore();
   } catch {
     /* noop */
   }
   try {
-    if (!host.isMaximized()) host.maximize();
+    const area = screen.getDisplayMatching(host.getBounds()).workArea;
+    host.setBounds({
+      x: area.x,
+      y: area.y,
+      width: area.width,
+      height: area.height,
+    });
+  } catch {
+    /* noop */
+  }
+  return Promise.resolve();
+}
+
+/**
+ * Muestra el logo animado. El BrowserView, cuando se engancha, lo tapa.
+ * @param {Electron.BrowserWindow} host
+ */
+async function paintPageOpenLoader(host) {
+  if (!host || host.isDestroyed()) return;
+  try {
+    await host.webContents.executeJavaScript(
+      `window.__setPageOpenLoader && window.__setPageOpenLoader(true)`,
+      true,
+    );
+  } catch {
+    /* el logo ya está en el HTML */
+  }
+}
+
+/** @param {Electron.BrowserWindow} host */
+function hidePageOpenLoader(host) {
+  if (!host || host.isDestroyed()) return;
+  host.webContents
+    .executeJavaScript(`window.__setPageOpenLoader && window.__setPageOpenLoader(null)`, true)
+    .catch(() => {});
+}
+
+/** about:blank no es la página del acceso: si lo tomamos como "lista", el canvas queda blanco. */
+function pageUrlIsReal(wc) {
+  try {
+    const url = wc.getURL();
+    return !!url && url !== 'about:blank';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Engancha la página cuando el documento ya existe (dom-ready), no cuando
+ * terminaron todas las imágenes. Un BrowserView que cargó sin tamaño no
+ * vuelve a pintar salvo que se le fuerce un resize.
+ * @param {Electron.BrowserWindow} host
+ * @param {Electron.WebContents | null | undefined} wc
+ */
+function presentHostWhenPageReady(host, wc) {
+  let presented = false;
+  const dropListeners = () => {
+    if (!wc || wc.isDestroyed()) return;
+    try {
+      wc.removeListener('dom-ready', onReady);
+      wc.removeListener('did-fail-load', onFail);
+    } catch {
+      /* noop */
+    }
+  };
+  const paintPlate = () => {
+    if (!host || host.isDestroyed()) return;
+    const state = tabStateOf(host);
+    const tab = state && state.tabs.get(state.activeId);
+    if (tab && tab.view) setEmbeddedPageBackground(tab.view);
+  };
+  const present = (force) => {
+    if (presented || !host || host.isDestroyed()) return;
+    if (!force && wc && !wc.isDestroyed() && !pageUrlIsReal(wc)) return;
+    presented = true;
+    dropListeners();
+    const state = tabStateOf(host);
+    const tab = state && state.tabs.get(state.activeId);
+    attachActiveTabViewOnly(host);
+    if (tab) kickTabViewResize(host, tab);
+    // Throttle solo con la ventana ya visible. Si se prende mientras sigue
+    // oculta, Chromium frena la carga y el canvas se queda vacío.
+    const armThrottle = () => {
+      try {
+        if (wc && !wc.isDestroyed()) wc.setBackgroundThrottling(true);
+      } catch {
+        /* noop */
+      }
+    };
+    if (host.isVisible()) armThrottle();
+    else host.once('show', armThrottle);
+    hidePageOpenLoader(host);
+    try {
+      host.setOpacity(1);
+    } catch {
+      /* noop */
+    }
+    // Segundo empujón: el primero a veces cae antes de que el view esté en el compositor.
+    // El plate blanco va después: si se pone al enganchar, tapa la página que todavía no pintó.
+    setTimeout(() => {
+      if (!host || host.isDestroyed() || !tab) return;
+      kickTabViewResize(host, tab);
+    }, 48);
+  };
+  const onReady = () => {
+    if (wc && !wc.isDestroyed() && pageUrlIsReal(wc)) present(false);
+  };
+  const onLoaded = () => {
+    if (!wc || wc.isDestroyed() || !pageUrlIsReal(wc)) return;
+    const already = presented;
+    present(false);
+    const state = tabStateOf(host);
+    const tab = state && state.tabs.get(state.activeId);
+    if (already && tab) kickTabViewResize(host, tab);
+    // El blanco del plate va tarde: si entra junto con el enganche, se ve el canvas vacío.
+    setTimeout(paintPlate, 400);
+  };
+  const onFail = (_event, errorCode, _desc, url, isMainFrame) => {
+    if (isMainFrame === false) return;
+    if (errorCode === -3) return;
+    if (!url || url === 'about:blank') return;
+    present(true);
+  };
+  if (wc && !wc.isDestroyed()) {
+    try {
+      wc.on('dom-ready', onReady);
+      wc.on('did-finish-load', onLoaded);
+      wc.on('did-fail-load', onFail);
+    } catch {
+      present(true);
+      return;
+    }
+  } else {
+    present(true);
+    return;
+  }
+  // Si el documento no avisa (el view sigue suelto y Chromium no pinta), se
+  // engancha igual: la carga sigue en un viewport real, no en un blanco quieto.
+  setTimeout(() => present(true), 700);
+  setTimeout(() => present(true), 12000);
+}
+
+/** La ventana nace con show:false. Se muestra con el loader; la página entra después. */
+function revealDetachedHost(host) {
+  if (!host || host.isDestroyed() || host.__usualDeskRevealShown) return;
+  host.__usualDeskRevealShown = true;
+  try {
+    if (host.isMinimized()) host.restore();
   } catch {
     /* noop */
   }
@@ -1254,7 +1471,7 @@ function revealDetachedHost(host) {
     /* noop */
   }
   try {
-    require('./window-focus').forceWindowForeground(host);
+    require('./window-focus').focusAppWindow(host);
   } catch {
     /* noop */
   }
@@ -1311,9 +1528,11 @@ async function createDetachedWebHostWindow(shortcut, mapKey, partition) {
     fullscreen: false,
     fullscreenable: false,
     frame: !useFramelessChrome,
+    transparent: true,
+    hasShadow: false,
     title: APP_NAME,
     icon: appIconFile(),
-    backgroundColor: '#000000',
+    backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(root, 'detached-web-frame-preload.js'),
       contextIsolation: true,
@@ -1355,9 +1574,22 @@ async function createDetachedWebHostWindow(shortcut, mapKey, partition) {
     mainId: 'main',
   };
   host.__usualDeskTabState = tabState;
-  const wc = createMainPageView(host, shortcut, mapKey).view.webContents;
+  const mainTab = createMainPageView(host, shortcut, mapKey);
+  const wc = mainTab.view.webContents;
+  try {
+    // Negro del canvas, no blanco: el blanco vacío es el "se quedó en blanco".
+    // El plate blanco entra recién cuando la página ya se enganchó.
+    mainTab.view.setBackgroundColor('#000000');
+  } catch {
+    /* la página igual se muestra cuando termina de cargar */
+  }
 
   wc.setAudioMuted(!!shortcut.audioMuted);
+  try {
+    wc.setBackgroundThrottling(false);
+  } catch {
+    /* la carga sigue igual */
+  }
 
   const onResize = () => layoutActiveTabView(host);
   host.on('resize', onResize);
@@ -1385,19 +1617,17 @@ async function createDetachedWebHostWindow(shortcut, mapKey, partition) {
     }
   }
 
-  let revealed = false;
-  const revealOnce = () => {
-    if (revealed || host.isDestroyed()) return;
-    revealed = true;
-    revealDetachedHost(host);
-    sendMaximized();
-  };
-  /* Antes de loadFile: ready-to-show suele dispararse mientras la promesa sigue en curso. */
-  host.once('ready-to-show', revealOnce);
   host.on('maximize', sendMaximized);
   host.on('unmaximize', sendMaximized);
 
   try {
+    // La página arranca ya, en paralelo con el marco. Antes esperaba a que
+    // terminara el HTML del chrome y recién ahí pedía la URL.
+    await whenHostMaximized(host);
+    placeActiveTabView(host, mainTab, chromeHeightFor(host));
+    presentHostWhenPageReady(host, wc);
+    const loading = loadWebContentsUrl(wc, shortcut.url || 'about:blank');
+
     await host.loadFile(path.join(root, 'detached-web-frame.html'));
     lockWindowZoom(host.webContents);
     try {
@@ -1406,7 +1636,10 @@ async function createDetachedWebHostWindow(shortcut, mapKey, partition) {
       /* noop */
     }
 
-    attachActiveTabViewOnly(host);
+    // El logo animado tapa el hueco hasta que la página entra. Ya está en el HTML.
+    revealDetachedHost(host);
+    sendMaximized();
+    paintPageOpenLoader(host).catch(() => {});
 
     try {
       host.webContents.send('detached-chrome', buildDetachedChromePayload(mapKey));
@@ -1415,9 +1648,7 @@ async function createDetachedWebHostWindow(shortcut, mapKey, partition) {
     }
     broadcastTabsToHost(host);
 
-    if (!revealed) revealOnce();
-
-    await loadWebContentsUrl(wc, shortcut.url || 'about:blank');
+    await loading;
     if (!wc.isDestroyed()) {
       wc.setAudioMuted(!!shortcut.audioMuted);
     }
@@ -1464,6 +1695,23 @@ function getFocusedDetachedHostShortcutId() {
   return shortcutIdForHostMapKey(typeof mk === 'string' ? mk : '');
 }
 
+ipcMain.on('tab-chrome-prefs-sync', (event) => {
+  let shape = 'square';
+  try {
+    const settings = require('./app-settings-store').loadAppSettings();
+    shape = settings.tabShape === 'rounded' ? 'rounded' : 'square';
+    if (settings.tabBarLayout === 'stack' || settings.tabBarLayout === 'side') {
+      tabBarLayout = settings.tabBarLayout;
+    }
+  } catch {
+    shape = 'square';
+  }
+  event.returnValue = {
+    tabBarLayout: currentTabBarLayout(),
+    tabShape: shape,
+  };
+});
+
 module.exports = {
   createDetachedWebHostWindow,
   setHostUrlPromptOpen,
@@ -1478,6 +1726,8 @@ module.exports = {
   selectHostTab,
   closeHostTab,
   chromeHeightFor,
+  setTabChromePrefs,
+  setStripDropInset,
   findForegroundChromeHost,
   setEmbeddedDesktopCover,
   hibernateHost,

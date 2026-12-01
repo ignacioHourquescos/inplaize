@@ -26,6 +26,8 @@ const {
 
 /** Altura de la franja superior (accesos + botones ventana). Debe coincidir con --ud-chrome-strip-h. */
 const SHELL_CHROME_HEIGHT = 58;
+/** Hueco bajo la franja mientras se arrastra un acceso hacia el tachito. */
+let stripDropInset = 0;
 
 function parseParenCount(title) {
   const m = String(title).match(/\((\d+)\)/);
@@ -219,11 +221,12 @@ function layoutActiveView() {
   const tab = tabs.get(activeMapKey);
   if (!tab) return;
   const [w, h] = shellWin.getContentSize();
+  const top = SHELL_CHROME_HEIGHT + stripDropInset;
   tab.view.setBounds({
     x: 0,
-    y: SHELL_CHROME_HEIGHT,
+    y: top,
     width: Math.max(0, w),
-    height: Math.max(0, h - SHELL_CHROME_HEIGHT),
+    height: Math.max(0, h - top),
   });
   try {
     require('./menu-overlay').raise(shellWin);
@@ -770,6 +773,14 @@ function getShellWindow() {
   return shellWin && !shellWin.isDestroyed() ? shellWin : null;
 }
 
+/** Baja la página para que el tachito, dibujado en el HTML, no quede tapado. */
+function setStripDropInset(px) {
+  const next = Math.max(0, Math.round(Number(px) || 0));
+  if (next === stripDropInset) return;
+  stripDropInset = next;
+  layoutActiveView();
+}
+
 module.exports = {
   openOrFocusTab,
   focusTabByMapKey,
@@ -789,4 +800,5 @@ module.exports = {
   getActiveShortcutId,
   getShellWindow,
   setUrlPromptOpen,
+  setStripDropInset,
 };

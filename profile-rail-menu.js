@@ -1,9 +1,9 @@
 /**
  * En la franja se ven hasta tres perfiles. Los tres puntos listan todas las
- * sesiones con tilde al frente en las del riel. Tocá una tildada para sacarla
- * del listado horizontal; tocá una sin tilde para mostrarla y activarla.
- * En el dock el menú es HTML (la página se corre para no taparlo). En la
- * ventana web, que mide solo la franja, es el menú nativo: puede salir de la ventana.
+ * sesiones. La zona de arriba es el perfil de la lupa: se arrastra otro ahí,
+ * o se usan las flechas, para cambiarlo. La tilde marca las que están en el riel.
+ * Tocá una tildada para sacarla del listado horizontal; tocá una sin tilde
+ * para mostrarla y activarla.
  */
 (function initProfileRailMenu(global) {
   const VISIBLE = 3;
@@ -18,6 +18,16 @@
   const CHECK =
     '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">' +
     '<path d="M5 12.5 10 17.5 19 7" fill="none" stroke="currentColor" stroke-width="2.4" ' +
+    'stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>';
+  const ARROW_UP =
+    '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">' +
+    '<path d="M6 14.5 12 8.5 18 14.5" fill="none" stroke="currentColor" stroke-width="2.6" ' +
+    'stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>';
+  const ARROW_DOWN =
+    '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">' +
+    '<path d="M6 9.5 12 15.5 18 9.5" fill="none" stroke="currentColor" stroke-width="2.6" ' +
     'stroke-linecap="round" stroke-linejoin="round"/>' +
     '</svg>';
 
@@ -130,6 +140,49 @@
     return all.map((item) => ({ ...item, shown: shown.has(item) }));
   }
 
+  /**
+   * El orden guardado puede mezclar partitions y `chrome:<directorio>`.
+   * Las que no están en la lista conservan su lugar relativo.
+   * @param {Array<object>} items
+   * @param {string[] | undefined} order
+   */
+  function sortByOrder(items, order) {
+    const list = Array.isArray(items) ? items : [];
+    const keys = Array.isArray(order) ? order.map((key) => String(key || '')).filter(Boolean) : [];
+    if (!keys.length || list.length < 2) return list;
+    const rank = (item) => {
+      const candidates = [];
+      if (item && item.key) candidates.push(String(item.key));
+      if (item && item.partition) candidates.push(String(item.partition));
+      if (item && item.chromeDirectory) candidates.push(`chrome:${item.chromeDirectory}`);
+      let best = keys.length;
+      for (const key of candidates) {
+        const at = keys.indexOf(key);
+        if (at >= 0 && at < best) best = at;
+      }
+      return best;
+    };
+    return list.slice().sort((a, b) => rank(a) - rank(b));
+  }
+
+  /**
+   * Listado del menú: el perfil de la búsqueda queda primero.
+   * `shown` sigue siendo quién está en el riel horizontal.
+   * @param {Array<object>} items
+   * @param {{ visible?: object[] } | null | undefined} split
+   */
+  function menuFromRail(items, split) {
+    const list = Array.isArray(items) ? items : [];
+    const primary = list.find((item) => item && item.isDefault) || list[0] || null;
+    const ordered = primary ? [primary, ...list.filter((item) => item !== primary)] : list.slice();
+    const shown = new Set(split && Array.isArray(split.visible) ? split.visible : []);
+    return ordered.map((item, index) => ({
+      ...item,
+      shown: shown.has(item),
+      isDefault: index === 0,
+    }));
+  }
+
   function popupApi() {
     const candidates = [global.usualDesk, global.usualDeskShell, global.usualDeskDetached];
     return candidates.find((api) => api && typeof api.popupProfileRail === 'function') || null;
@@ -154,46 +207,29 @@
   }
 
   /**
-   * Columna de la línea violeta / dirección: el menú baja desde la franja de
-   * arriba y no se pasa de ese borde (la “línea roja” del mock).
-   */
-  /**
-   * Misma caja en perfiles y en accesos: pegada a la izquierda (logo) hasta
-   * la línea violeta que separa el riel de los accesos.
+   * El desplegable sale pegado al componente de perfiles (la lupa y los
+   * iconos), de borde a borde, justo debajo de la franja.
    */
   function columnBox(anchor) {
     const chrome =
       document.getElementById('sidebar-chrome') || document.querySelector('.shell-top');
-    const home =
-      document.getElementById('dock-home-btn') || document.getElementById('shell-home-btn');
     const leading = document.querySelector('.strip-leading');
-    const divider = document.querySelector('.strip-rail-divider');
+    const rail = document.getElementById('loose-nav-accounts');
+    const cluster = document.querySelector('.strip-url-cluster');
     const anchorRect = anchor.getBoundingClientRect();
-
-    let left = 0;
-    if (home) left = home.getBoundingClientRect().left;
-    else if (chrome) left = chrome.getBoundingClientRect().left;
-    else if (leading) left = leading.getBoundingClientRect().left;
-    else left = anchorRect.left;
-
-    let right;
-    if (divider) {
-      const d = divider.getBoundingClientRect();
-      right = d.left > left ? d.left : left + 280;
-    } else if (leading) {
-      right = leading.getBoundingClientRect().right;
-    } else {
-      right = left + 280;
-    }
-
-    let top;
-    if (chrome) top = chrome.getBoundingClientRect().bottom;
-    else if (leading) top = leading.getBoundingClientRect().bottom;
-    else top = anchorRect.bottom;
-
-    const width = Math.max(160, Math.round(right - left));
+    const rect = [leading, rail, cluster]
+      .filter(Boolean)
+      .map((el) => el.getBoundingClientRect())
+      .find((box) => box.width >= 120 && box.height > 0) || anchorRect;
+    const top = chrome
+      ? chrome.getBoundingClientRect().bottom
+      : rect.bottom;
+    const width = Math.max(180, Math.round(rect.width));
+    let left = Math.max(0, Math.round(rect.left));
+    const limit = Math.max(0, window.innerWidth - width);
+    if (left > limit) left = limit;
     return {
-      left: Math.max(0, Math.round(left)),
+      left,
       top: Math.round(top),
       width,
     };
@@ -208,17 +244,210 @@
     menu.style.minWidth = `${box.width}px`;
   }
 
+  function menuRows(menu) {
+    return [...menu.querySelectorAll('.profile-rail-menu-item')];
+  }
+
+  function defaultSlot(menu) {
+    return menu.querySelector(':scope > .profile-rail-slot');
+  }
+
+  /** La primera fila queda dentro de la zona del perfil de la lupa. */
+  function pinDefaultSlot(menu) {
+    const slot = defaultSlot(menu);
+    const list = menuRows(menu);
+    if (!slot || !list.length) return;
+    if (list[0].parentElement !== slot) slot.appendChild(list[0]);
+    let anchor = slot;
+    for (let i = 1; i < list.length; i += 1) {
+      if (list[i].previousElementSibling !== anchor) anchor.after(list[i]);
+      anchor = list[i];
+    }
+  }
+
+  function refreshArrows(menu) {
+    const list = menuRows(menu);
+    list.forEach((row, index) => {
+      const up = row.querySelector('.profile-rail-menu-arrow-up');
+      const down = row.querySelector('.profile-rail-menu-arrow-down');
+      if (up) up.disabled = index === 0;
+      if (down) down.disabled = index === list.length - 1;
+    });
+  }
+
+  function markDropHot(menu, y) {
+    const slot = defaultSlot(menu);
+    if (!slot) return;
+    const rect = slot.getBoundingClientRect();
+    slot.classList.toggle('is-hot', y >= rect.top && y <= rect.bottom);
+  }
+
+  /** La fila de arriba es la zona del perfil de la búsqueda. */
+  function markDefaultRow(menu) {
+    menuRows(menu).forEach((row, index) => {
+      const on = index === 0;
+      row.classList.toggle('is-default', on);
+      const text = row.querySelector('.profile-rail-menu-text');
+      let badge = row.querySelector('.profile-rail-menu-badge');
+      if (on) {
+        if (!badge && text) {
+          badge = document.createElement('span');
+          badge.className = 'profile-rail-menu-badge';
+          badge.textContent = 'Predeterminado';
+          const detail = text.querySelector('.profile-rail-menu-detail');
+          if (detail) text.insertBefore(badge, detail);
+          else text.appendChild(badge);
+        }
+        row.setAttribute('aria-description', 'Perfil predeterminado de la búsqueda');
+      } else if (badge) {
+        badge.remove();
+        row.removeAttribute('aria-description');
+      }
+    });
+    refreshArrows(menu);
+  }
+
+  function moveMenuRow(menu, row, y) {
+    const others = menuRows(menu).filter((el) => el !== row);
+    const next = others.find((el) => {
+      const rect = el.getBoundingClientRect();
+      return y < rect.top + rect.height / 2;
+    });
+    if (next) next.before(row);
+    else if (others.length) others[others.length - 1].after(row);
+    pinDefaultSlot(menu);
+  }
+
+  function menuOrderKeys(menu) {
+    return menuRows(menu)
+      .map((row) => row.dataset.key || '')
+      .filter(Boolean);
+  }
+
+  function persistMenuOrder(keys) {
+    const api = [global.usualDesk, global.usualDeskShell, global.usualDeskDetached].find(
+      (candidate) => candidate && typeof candidate.looseNavReorderProfiles === 'function',
+    );
+    if (!api || !keys.length) return;
+    api.looseNavReorderProfiles(keys).catch(() => {});
+  }
+
+  function shiftRow(menu, row, delta) {
+    const list = menuRows(menu);
+    const index = list.indexOf(row);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= list.length) return;
+    const before = menuOrderKeys(menu).join('\n');
+    if (delta < 0) list[target].before(row);
+    else list[target].after(row);
+    pinDefaultSlot(menu);
+    markDefaultRow(menu);
+    const keys = menuOrderKeys(menu);
+    if (keys.join('\n') !== before) persistMenuOrder(keys);
+  }
+
+  function bindMenuReorder(menu) {
+    /** @type {{ row: HTMLElement, pointerId: number, startY: number, active: boolean, before: string } | null} */
+    let drag = null;
+    menu.addEventListener('pointerdown', (ev) => {
+      const fromArrow = ev.target instanceof Element && ev.target.closest('.profile-rail-menu-arrow');
+      if (fromArrow) return;
+      const row = ev.target instanceof Element ? ev.target.closest('.profile-rail-menu-item') : null;
+      if (!row || ev.button !== 0 || drag) return;
+      drag = {
+        row,
+        pointerId: ev.pointerId,
+        startY: ev.clientY,
+        active: false,
+        before: menuOrderKeys(menu).join('\n'),
+      };
+      const onMove = (e) => {
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        if (!drag.active) {
+          if (Math.abs(e.clientY - drag.startY) < 5) return;
+          drag.active = true;
+          drag.row.classList.add('is-dragging');
+          menu.classList.add('is-reordering');
+        }
+        if (e.cancelable) e.preventDefault();
+        moveMenuRow(menu, drag.row, e.clientY);
+        markDefaultRow(menu);
+        markDropHot(menu, e.clientY);
+      };
+      const finish = (e) => {
+        if (!drag || (e && e.pointerId != null && e.pointerId !== drag.pointerId)) return;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        const moved = drag.active;
+        const before = drag.before;
+        drag.row.classList.remove('is-dragging');
+        menu.classList.remove('is-reordering');
+        defaultSlot(menu)?.classList.remove('is-hot');
+        drag = null;
+        if (!moved) return;
+        menu.dataset.suppressClick = '1';
+        setTimeout(() => {
+          delete menu.dataset.suppressClick;
+        }, 0);
+        const keys = menuOrderKeys(menu);
+        if (keys.join('\n') !== before) persistMenuOrder(keys);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+    });
+  }
+
+  function makeArrows(menu, row) {
+    const wrap = document.createElement('span');
+    wrap.className = 'profile-rail-menu-arrows';
+    const up = document.createElement('button');
+    up.type = 'button';
+    up.className = 'profile-rail-menu-arrow profile-rail-menu-arrow-up';
+    up.setAttribute('aria-label', 'Subir');
+    up.innerHTML = ARROW_UP;
+    const down = document.createElement('button');
+    down.type = 'button';
+    down.className = 'profile-rail-menu-arrow profile-rail-menu-arrow-down';
+    down.setAttribute('aria-label', 'Bajar');
+    down.innerHTML = ARROW_DOWN;
+    const onArrow = (delta) => (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      shiftRow(menu, row, delta);
+    };
+    up.addEventListener('click', onArrow(-1));
+    down.addEventListener('click', onArrow(1));
+    wrap.append(up, down);
+    return wrap;
+  }
+
   function buildMenu(items) {
     const menu = document.createElement('div');
     menu.className = 'profile-rail-menu';
     menu.setAttribute('role', 'menu');
-    for (const item of items) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
+    const slot = document.createElement('div');
+    slot.className = 'profile-rail-slot';
+    slot.setAttribute('role', 'group');
+    slot.setAttribute('aria-label', 'Perfil predeterminado de la búsqueda');
+    const kicker = document.createElement('span');
+    kicker.className = 'profile-rail-slot-kicker';
+    kicker.textContent = 'Perfil predeterminado';
+    const hint = document.createElement('span');
+    hint.className = 'profile-rail-slot-hint';
+    hint.textContent = 'Es el que usa la lupa. Arrastrá otro perfil a esta zona para cambiarlo.';
+    slot.append(kicker, hint);
+    menu.appendChild(slot);
+    items.forEach((item, index) => {
+      const btn = document.createElement('div');
       btn.className = 'profile-rail-menu-item';
       btn.setAttribute('role', 'menuitem');
+      btn.tabIndex = 0;
+      if (item.key) btn.dataset.key = String(item.key);
       if (item.active) btn.classList.add('is-active');
       if (item.shown) btn.classList.add('is-shown');
+      if (index === 0) btn.classList.add('is-default');
       const avatar = document.createElement('span');
       avatar.className = 'profile-rail-menu-avatar';
       try {
@@ -233,6 +462,13 @@
       label.className = 'profile-rail-menu-label';
       label.textContent = item.label || 'Perfil';
       text.appendChild(label);
+      if (index === 0) {
+        const badge = document.createElement('span');
+        badge.className = 'profile-rail-menu-badge';
+        badge.textContent = 'Predeterminado';
+        text.appendChild(badge);
+        btn.setAttribute('aria-description', 'Perfil predeterminado de la búsqueda');
+      }
       if (item.detail) {
         const detail = document.createElement('span');
         detail.className = 'profile-rail-menu-detail';
@@ -244,10 +480,21 @@
       check.setAttribute('aria-hidden', 'true');
       if (item.shown) check.innerHTML = CHECK;
       btn.append(check, avatar, text);
+      if (items.length > 1) btn.appendChild(makeArrows(menu, btn));
       btn.addEventListener('click', (ev) => {
+        if (ev.target instanceof Element && ev.target.closest('.profile-rail-menu-arrow')) return;
         ev.preventDefault();
         ev.stopPropagation();
+        if (menu.dataset.suppressClick === '1') {
+          delete menu.dataset.suppressClick;
+          return;
+        }
         const key = itemKey(item);
+        if (btn.classList.contains('is-default')) {
+          close();
+          item.onSelect?.();
+          return;
+        }
         if (item.shown) {
           // Tilde de nuevo: se va del riel horizontal.
           close();
@@ -260,7 +507,17 @@
         item.onSelect?.();
         notifyRailChanged();
       });
-      menu.appendChild(btn);
+      btn.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Enter' && ev.key !== ' ') return;
+        if (ev.target !== btn) return;
+        ev.preventDefault();
+        btn.click();
+      });
+      (index === 0 ? slot : menu).appendChild(btn);
+    });
+    if (items.length > 1) {
+      bindMenuReorder(menu);
+      refreshArrows(menu);
     }
     return menu;
   }
@@ -300,10 +557,17 @@
     });
   }
 
-  function applyChoice(items, id) {
+  function applyChoice(items, result) {
+    if (result == null || result === '') return;
+    const id = typeof result === 'object' ? result.id : result;
+    const asDefault = typeof result === 'object' && result.asDefault === true;
     if (id == null || id === '') return;
     const item = items[Number(id)];
     if (!item) return;
+    if (asDefault || item.isDefault) {
+      item.onSelect?.();
+      return;
+    }
     const key = itemKey(item);
     if (item.shown) {
       if (key) hideFromRail(key, items);
@@ -325,17 +589,23 @@
     anchor.setAttribute('aria-expanded', 'true');
     anchor.classList.add('is-open');
     const box = columnBox(anchor);
+    const root = document.documentElement;
     const payload = {
       x: box.left,
       y: box.top,
       width: box.width,
+      uiTheme: root.getAttribute('data-ui-theme') || 'dark',
+      canvasTheme: root.getAttribute('data-canvas-theme') || '',
+      colorTheme: root.getAttribute('data-color-theme') || '',
       items: items.map((item, index) => ({
         id: index,
+        key: item.key || '',
         label: item.label || 'Perfil',
         detail: item.detail || '',
         icon: typeof item.icon === 'string' ? item.icon : '',
         shown: !!item.shown,
         active: !!item.active,
+        isDefault: index === 0 || !!item.isDefault,
       })),
     };
     const done = () => {
@@ -391,6 +661,8 @@
     VISIBLE,
     pickVisible,
     menuItems,
+    sortByOrder,
+    menuFromRail,
     mountMore,
     close,
     toggle,

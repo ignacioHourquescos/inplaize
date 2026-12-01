@@ -37,15 +37,16 @@ function injectStripChromeLock(webContents) {
     const bg = token('--ud-chrome-strip-bg', '#121216');
     const muted = token('--ud-chrome-icon-muted', '#c8c8d4');
     const divider = token('--ud-chrome-divider', '#3f3f48');
+    const sharp = document.documentElement.getAttribute('data-tab-shape') !== 'rounded';
     document.querySelectorAll(HOME).forEach((btn) => {
-      btn.style.setProperty('background', 'transparent', 'important');
+      btn.style.setProperty('background', bg, 'important');
       btn.style.setProperty('background-image', 'none', 'important');
       btn.style.setProperty('box-shadow', 'none', 'important');
       const mark = btn.querySelector('.dock-home-logo-mark');
       if (!mark) return;
       mark.style.setProperty('width', '26px', 'important');
       mark.style.setProperty('height', '26px', 'important');
-      mark.style.setProperty('border-radius', '8px', 'important');
+      mark.style.setProperty('border-radius', sharp ? '0' : '8px', 'important');
       mark.style.setProperty('background', bg, 'important');
       mark.style.setProperty('background-image', 'none', 'important');
       mark.style.setProperty('color', text, 'important');
@@ -78,7 +79,7 @@ function injectStripChromeLock(webContents) {
     mark.style.setProperty('height', '18px', 'important');
     mark.style.setProperty('min-width', '22px', 'important');
     mark.style.setProperty('min-height', '18px', 'important');
-    mark.style.setProperty('border-radius', '6px', 'important');
+    mark.style.setProperty('border-radius', sharp ? '0' : '6px', 'important');
     mark.style.setProperty('background', bg, 'important');
     mark.style.setProperty('background-image', 'none', 'important');
     mark.style.setProperty('color', open ? text : muted, 'important');
@@ -89,7 +90,7 @@ function injectStripChromeLock(webContents) {
     window.__stripChromeLockInjected = true;
     const root = document.getElementById('sidebar-chrome') || document.querySelector('.shell-top') || document.body;
     const obs = new MutationObserver(() => paint());
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui-theme', 'data-canvas-theme', 'data-bar-sprout', 'data-loose-nav'] });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui-theme', 'data-canvas-theme', 'data-bar-sprout', 'data-loose-nav', 'data-tab-shape'] });
     if (root) obs.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-expanded'] });
   }
 })();

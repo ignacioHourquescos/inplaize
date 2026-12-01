@@ -1,5 +1,33 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+// El sandbox del preload no resuelve require relativo. Misma lógica que tab-chrome-preload.js.
+function paintTabChrome(prefs) {
+  const root = document.documentElement;
+  if (!root || !prefs) return false;
+  root.setAttribute('data-tab-layout', prefs.tabBarLayout === 'stack' ? 'stack' : 'side');
+  root.setAttribute('data-tab-shape', prefs.tabShape === 'rounded' ? 'rounded' : 'square');
+  return true;
+}
+function installTabChromePrefs() {
+  let prefs = null;
+  try {
+    prefs = ipcRenderer.sendSync('tab-chrome-prefs-sync');
+  } catch {
+    prefs = null;
+  }
+  if (!prefs) return;
+  if (paintTabChrome(prefs)) return;
+  const obs = new MutationObserver(() => {
+    if (paintTabChrome(prefs)) obs.disconnect();
+  });
+  try {
+    obs.observe(document, { childList: true, subtree: true });
+  } catch {
+    /* el documento todavía no se puede observar */
+  }
+}
+installTabChromePrefs();
+
 contextBridge.exposeInMainWorld('usualDeskDetached', {
   frameAction: (action, arg) => ipcRenderer.invoke('detached-frame-action', action, arg ?? null),
   goBack: () => ipcRenderer.invoke('detached-frame-action', 'nav-back'),
@@ -27,6 +55,11 @@ contextBridge.exposeInMainWorld('usualDeskDetached', {
       partition: target && target.partition ? String(target.partition) : '',
       chromeDirectory: target && target.chromeDirectory ? String(target.chromeDirectory) : '',
     }),
+  looseNavReorderProfiles: (partitions) =>
+    ipcRenderer.invoke(
+      'loose-nav-reorder-profiles',
+      Array.isArray(partitions) ? partitions.map(String) : [],
+    ),
   popupProfileRail: (payload) => ipcRenderer.invoke('profile-rail-popup', payload || {}),
   popupStripSearch: (payload) => ipcRenderer.invoke('strip-search-popup', payload || {}),
   onLooseNavState: (callback) => {
@@ -38,6 +71,10 @@ contextBridge.exposeInMainWorld('usualDeskDetached', {
   pinTabAsShortcut: (page) => ipcRenderer.invoke('pin-tab-as-shortcut', page || {}),
   openAppearance: () => ipcRenderer.invoke('chrome-open-appearance'),
   enterShortcutsEditMode: () => ipcRenderer.invoke('chrome-enter-shortcuts-edit-mode'),
+  reorderShortcuts: (ids) =>
+    ipcRenderer.invoke('reorder-shortcuts', Array.isArray(ids) ? ids.map(String) : []),
+  deleteShortcut: (id) => ipcRenderer.invoke('delete-shortcut', id == null ? '' : String(id)),
+  setStripDropInset: (px) => ipcRenderer.invoke('set-strip-drop-inset', Math.max(0, Math.round(Number(px) || 0))),
   collapseDockSidebar: () => ipcRenderer.invoke('collapse-sidebar'),
   closeApp: () => ipcRenderer.invoke('close-app'),
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
@@ -97,6 +134,10 @@ contextBridge.exposeInMainWorld('usualDeskDetached', {
     ipcRenderer.on('focus-mode-changed', (_event, state) => cb(state));
   },
   framelessChrome: process.platform === 'win32' || process.platform === 'linux',
+  getAppSettings: () => ipcRenderer.invoke('get-app-settings'),
+  onAppSettingsChanged: (callback) => {
+    ipcRenderer.on('app-settings-changed', (_event, settings) => callback(settings));
+  },
   ingestDroppedFiles: (paths) => ipcRenderer.invoke('downloads-ingest-dropped-files', paths),
   getPathForFile: (file) => {
     try {

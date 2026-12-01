@@ -2,6 +2,7 @@
 <html lang="es" data-usualdesk-detached-host="true">
 <head>
   <meta charset="UTF-8" />
+  <script src="tab-chrome-prefs.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>inplaize</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -10,6 +11,7 @@
   <link rel="stylesheet" href="shell-home-menu.css" />
   <link rel="stylesheet" href="web-shell.css" />
   <link rel="stylesheet" href="strip-chrome-lock.css" />
+  <link rel="stylesheet" href="shape-square.css" />
   <script src="canvas-theme.js"></script>
 </head>
 <body>
@@ -31,22 +33,6 @@
         </svg>
       </span>
     </button>
-    <button
-      type="button"
-      id="shell-downloads-btn"
-      class="shell-downloads-strip-btn shell-shortcut-item"
-      aria-pressed="false"
-      data-tooltip="Descargas"
-      data-tooltip-placement="bottom"
-      aria-label="Descargas"
-    >
-      <span class="dock-home-logo-mark" aria-hidden="true">
-        <svg class="logo-mark" viewBox="0 0 26 26" fill="none" aria-hidden="true" focusable="false">
-          <path d="M13 6.5v11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
-          <path d="M8.5 13.5 13 18l4.5-4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </span>
-    </button>
     <div class="strip-rail-divider strip-search-divider" aria-hidden="true"></div>
     <div class="strip-leading">
     <form id="strip-profile-search" class="strip-profile-search" autocomplete="off" hidden>
@@ -63,6 +49,9 @@
           <svg class="strip-profile-search-icon" viewBox="0 0 24 24" fill="none">
             <circle cx="10.5" cy="10.5" r="5.6" stroke="currentColor" stroke-width="2.3"/>
             <path d="M14.8 14.8 19.2 19.2" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+          </svg>
+          <svg class="strip-profile-search-icon strip-profile-search-icon-x" viewBox="0 0 24 24" fill="none">
+            <path d="M6.2 6.2 17.8 17.8M17.8 6.2 6.2 17.8" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
           </svg>
         </span>
       </button>
@@ -153,6 +142,15 @@
       <button type="button" id="shell-win-close" class="shell-win-btn is-close" data-tooltip="Cerrar ventana" data-tooltip-placement="bottom" aria-label="Cerrar ventana">&#215;</button>
     </div>
   </header>
+  <div id="page-open-loader" class="page-open-loader" role="status" aria-label="Abriendo">
+    <svg class="page-open-loader-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <rect class="page-open-loader-frame" x="8" y="8" width="48" height="48" rx="14" fill="none" stroke="currentColor" stroke-width="2.5"/>
+      <g class="page-open-loader-core">
+        <rect x="24" y="24" width="16" height="16" rx="4.5" fill="currentColor"/>
+        <circle cx="32" cy="32" r="3" fill="var(--ud-chrome-canvas, #000)"/>
+      </g>
+    </svg>
+  </div>
   <div id="shortcut-browser" class="shortcut-browser is-search-idle" hidden>
     <form id="shortcut-omnibox" class="shortcut-browser-toolbar" autocomplete="off">
       <div class="shortcut-browser-omnibox">
@@ -190,6 +188,7 @@
   <script src="strip-chrome-lock.js"></script>
   <script src="strip-profile-search.js"></script>
   <script src="strip-gestures.js"></script>
+  <script src="strip-arrange.js"></script>
   <script src="shell-home-menu.js"></script>
   <script src="page-find-bar.js"></script>
   <script src="lottie.min.js"></script>
