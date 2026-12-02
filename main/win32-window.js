@@ -46,6 +46,9 @@ const SetWindowPos = user32.func(
   'int __stdcall SetWindowPos(intptr hwnd, intptr insertAfter, int x, int y, int cx, int cy, uint32 flags)',
 );
 const ShowWindow = user32.func('int __stdcall ShowWindow(intptr hwnd, int cmd)');
+const RedrawWindow = user32.func(
+  'int __stdcall RedrawWindow(intptr hwnd, intptr lprcUpdate, intptr hrgnUpdate, uint32 flags)',
+);
 const MoveWindow = user32.func('int __stdcall MoveWindow(intptr hwnd, int x, int y, int w, int h, int repaint)');
 const PostMessageW = user32.func('int __stdcall PostMessageW(intptr hwnd, uint32 msg, uintptr wParam, intptr lParam)');
 const GetCursorPos = user32.func('int __stdcall GetCursorPos(_Out_ POINT *pt)');
@@ -85,8 +88,15 @@ const OWNED_STYLE_STRIP =
   WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_MAXIMIZE | WS_CHILD;
 
 const SW_SHOW = 5;
+const SW_SHOWNA = 8;
 const SW_MAXIMIZE = 3;
 const SW_RESTORE = 9;
+
+const RDW_INVALIDATE = 0x0001;
+const RDW_ERASE = 0x0004;
+const RDW_ALLCHILDREN = 0x0080;
+const RDW_UPDATENOW = 0x0100;
+const RDW_FRAME = 0x0400;
 
 const SWP_NOSIZE = 0x0001;
 const SWP_NOMOVE = 0x0002;
@@ -462,6 +472,46 @@ function showWindow(hwnd, visible) {
 }
 
 /**
+ * Muestra la ventana sin robarle el foco a la que el usuario acaba de activar.
+ * @param {bigint} hwnd
+ */
+function showWindowNoActivate(hwnd) {
+  if (!hwnd) return;
+  ShowWindow(hwnd, SW_SHOWNA);
+}
+
+/**
+ * @param {bigint} hwnd
+ * @returns {boolean}
+ */
+function isWindowVisible(hwnd) {
+  try {
+    return !!hwnd && !!IsWindowVisible(hwnd);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Fuerza un pintado del HWND y de sus hijas. Tras quedar tapada, Windows
+ * a veces conserva el bitmap viejo (vacío) hasta que alguien invalida.
+ * @param {bigint} hwnd
+ */
+function redrawWindow(hwnd) {
+  if (!isAlive(hwnd)) return;
+  try {
+    RedrawWindow(
+      hwnd,
+      0,
+      0,
+      RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME,
+    );
+  } catch {
+    /* sin user32 el foco igual vuelve a pedir un frame */
+  }
+}
+
+/**
  * Una ventana maximizada tapa la barra. La devolvemos a tamaño normal
  * para poder colocarla debajo.
  * @param {bigint} hwnd
@@ -541,6 +591,9 @@ module.exports = {
   windowClass,
   clientOrigin,
   showWindow,
+  showWindowNoActivate,
+  isWindowVisible,
+  redrawWindow,
   unmaximize,
   restoreTopLevel,
   requestClose,

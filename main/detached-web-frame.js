@@ -1456,6 +1456,256 @@ function presentHostWhenPageReady(host, wc) {
   setTimeout(() => present(true), 12000);
 }
 
+/**
+ * Otra app tapó la ventana. El HWND sigue, pero el bitmap transparente y el
+ * BrowserView pueden quedar vacíos: no hay barra y no hay página hasta
+ * cerrar y abrir. Un resize de 1px obliga a Windows a recomponer.
+ * @param {Electron.BrowserWindow} host
+ */
+function refreshLayeredSurface(host) {
+  let maximized = false;
+  try {
+    maximized = host.isMaximized();
+  } catch {
+    maximized = false;
+  }
+  if (maximized) {
+    let opacity = 1;
+    try {
+      opacity = typeof host.getOpacity === 'function' ? host.getOpacity() : 1;
+      host.setOpacity(opacity > 0.99 ? 0.99 : opacity);
+    } catch {
+      return;
+    }
+    setTimeout(() => {
+      if (host.isDestroyed()) return;
+      try {
+        host.setOpacity(opacity || 1);
+      } catch {
+        /* la ventana sigue visible */
+      }
+    }, 32);
+    return;
+  }
+  let bounds = null;
+  try {
+    bounds = host.getBounds();
+  } catch {
+    bounds = null;
+  }
+  if (!bounds) return;
+  try {
+    host.setBounds({
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height + 1,
+    });
+  } catch {
+    return;
+  }
+  setTimeout(() => {
+    if (host.isDestroyed()) return;
+    try {
+      if (!host.isMaximized()) host.setBounds(bounds);
+    } catch {
+      /* el usuario pudo haber movido la ventana */
+    }
+  }, 40);
+}
+
+/**
+ * @param {Electron.BrowserWindow} host
+ */
+function repaintActivePage(host) {
+  if (!host || host.isDestroyed() || host.__usualDeskEmbeddedDesktop || host.__usualDeskHibernated) return;
+  try {
+    if (!host.isVisible() || host.isMinimized()) return;
+  } catch {
+    return;
+  }
+  const state = tabStateOf(host);
+  const tab = state && state.tabs.get(state.activeId);
+  if (!tab || !tab.view) return;
+  const wc = tab.view.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  try {
+    if (typeof wc.invalidate === 'function') wc.invalidate();
+  } catch {
+    /* el resize de abajo pide el frame igual */
+  }
+  try {
+    wc.setBackgroundThrottling(false);
+    wc.setBackgroundThrottling(true);
+  } catch {
+    /* noop */
+  }
+  kickTabViewResize(host, tab);
+}
+
+/**
+ * @param {Electron.BrowserWindow} host
+ */
+function repaintDetachedHost(host) {
+  if (!host || host.isDestroyed()) return;
+  try {
+    if (!host.isVisible() || host.isMinimized()) return;
+  } catch {
+    return;
+  }
+  try {
+    require('./logger').log(
+      `Repintando ventana al volver de otra app (${host.__usualDeskDetachedOwnMapKey || 'embed'})`,
+    );
+  } catch {
+    /* sin log igual se pinta */
+  }
+  try {
+    if (typeof host.webContents.invalidate === 'function') host.webContents.invalidate();
+  } catch {
+    /* noop */
+  }
+  repaintActivePage(host);
+  if (host.__usualDeskTransparentChrome && process.platform === 'win32') {
+    refreshLayeredSurface(host);
+  }
+  if (process.platform === 'win32') {
+    try {
+      const win32 = require('./win32-window');
+      win32.redrawWindow(win32.hwndFromBrowserWindow(host));
+    } catch {
+      /* noop */
+    }
+    try {
+      require('./embed-app-host').resurfaceHost(host);
+    } catch {
+      /* sin una app de escritorio adentro no hay nada que mostrar */
+    }
+  }
+}
+
+/**
+ * @param {Electron.BrowserWindow} host
+ */
+function scheduleRepaint(host) {
+  if (!host || host.isDestroyed()) return;
+  const token = (host.__usualDeskRepaintToken || 0) + 1;
+  host.__usualDeskRepaintToken = token;
+  const still = () => !host.isDestroyed() && host.__usualDeskRepaintToken === token;
+  setTimeout(() => {
+    if (!still()) return;
+    repaintDetachedHost(host);
+  }, 50);
+  setTimeout(() => {
+    if (!still()) return;
+    repaintActivePage(host);
+  }, 280);
+}
+
+/**
+ * El HWND activado es de otro programa, no una ventana nuestra ni la app
+ * embebida (WhatsApp de escritorio vive en otro proceso, pero es de esta ventana).
+ * @param {Electron.BrowserWindow} host
+ * @param {bigint} hwnd
+ */
+function activationLeftTheApp(host, hwnd) {
+  if (!hwnd) return false;
+  let win32;
+  try {
+    win32 = require('./win32-window');
+  } catch {
+    return false;
+  }
+  if (!win32.isAlive(hwnd)) return false;
+  const pid = win32.windowPid(hwnd);
+  if (!pid || pid === process.pid) return false;
+  try {
+    if (require('./embed-app-host').hostOwnsGuest(host, hwnd)) return false;
+  } catch {
+    /* no hay apps embebidas */
+  }
+  return true;
+}
+
+/**
+ * Al volver desde otra app, la barra y la página tienen que volver a pintarse.
+ * @param {Electron.BrowserWindow} host
+ */
+function armSurfaceRepaint(host) {
+  if (!host || host.__usualDeskOcclusionHook) return;
+  host.__usualDeskOcclusionHook = true;
+
+  const markLeft = () => {
+    host.__usualDeskLeftApp = true;
+  };
+  const repaintIfLeft = () => {
+    if (!host.__usualDeskLeftApp) return;
+    host.__usualDeskLeftApp = false;
+    scheduleRepaint(host);
+  };
+
+  host.on('minimize', markLeft);
+  host.on('restore', repaintIfLeft);
+
+  if (process.platform !== 'win32') {
+    host.on('blur', () => {
+      setTimeout(() => {
+        if (host.isDestroyed()) return;
+        const focused = BrowserWindow.getFocusedWindow();
+        if (!focused) host.__usualDeskLeftApp = true;
+      }, 80);
+    });
+    host.on('focus', repaintIfLeft);
+    return;
+  }
+
+  try {
+    // WM_ACTIVATE. No hay que mover la ventana acá: el hook corre dentro del
+    // mensaje y un setBounds reentrante puede trabar el hilo de la UI.
+    host.hookWindowMessage(0x0006, (wParam, lParam) => {
+      let code = 0;
+      try {
+        if (typeof wParam === 'number') code = wParam & 0xffff;
+        else if (typeof wParam === 'bigint') code = Number(wParam & 0xffffn);
+        else if (wParam && wParam.length >= 2) code = wParam.readUInt16LE(0);
+      } catch {
+        return;
+      }
+      if (code === 0) {
+        let other = 0n;
+        try {
+          other = require('./win32-window').asHwnd(lParam);
+        } catch {
+          other = 0n;
+        }
+        if (activationLeftTheApp(host, other)) host.__usualDeskLeftApp = true;
+        else if (!other) host.__usualDeskInactiveAt = Date.now();
+        return;
+      }
+      const awayMs = host.__usualDeskInactiveAt ? Date.now() - host.__usualDeskInactiveAt : 0;
+      host.__usualDeskInactiveAt = 0;
+      // Sin HWND (el escritorio, a veces Alt+Tab) no sabemos quién quedó
+      // adelante. Una ausencia corta es un menú; una larga es otra app.
+      const cameBackFromOutside = host.__usualDeskLeftApp === true || awayMs > 400;
+      host.__usualDeskLeftApp = false;
+      if (!cameBackFromOutside) return;
+      setTimeout(() => {
+        if (!host.isDestroyed()) scheduleRepaint(host);
+      }, 0);
+    });
+  } catch {
+    host.on('focus', repaintIfLeft);
+  }
+}
+
+/** Tras suspender la PC, las ventanas que quedaron abiertas se vuelven a pintar. */
+function repaintHostsAfterOcclusion() {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win || win.isDestroyed() || !win.__usualDeskOcclusionHook) continue;
+    scheduleRepaint(win);
+  }
+}
+
 /** La ventana nace con show:false. Se muestra con el loader; la página entra después. */
 function revealDetachedHost(host) {
   if (!host || host.isDestroyed() || host.__usualDeskRevealShown) return;
@@ -1543,10 +1793,12 @@ async function createDetachedWebHostWindow(shortcut, mapKey, partition) {
   });
 
   host.__usualDeskDetachedChromeHost = true;
+  host.__usualDeskTransparentChrome = true;
   host.__usualDeskSearchRevealed = false;
   host.__usualDeskUrlCompose = false;
   host.__usualDeskDetachedOwnMapKey = mapKey;
   brandWindow(host);
+  armSurfaceRepaint(host);
   attachWindowHistoryNav(host, () => activeHostWebContents(host));
 
   setWebWindowForMapKey(mapKey, host);
@@ -1732,4 +1984,6 @@ module.exports = {
   setEmbeddedDesktopCover,
   hibernateHost,
   wakeHost,
+  armSurfaceRepaint,
+  repaintHostsAfterOcclusion,
 };

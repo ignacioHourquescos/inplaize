@@ -552,6 +552,51 @@ function ensureHostHooks(win) {
   win.on('maximize', refit);
   win.on('unmaximize', refit);
   win.on('restore', refit);
+  try {
+    require('./detached-web-frame').armSurfaceRepaint(win);
+  } catch {
+    /* la barra igual se muestra; el reenganche corre al volver a enfocar */
+  }
+}
+
+/**
+ * @param {Electron.BrowserWindow} win
+ * @param {bigint} hwnd
+ */
+function hostOwnsGuest(win, hwnd) {
+  if (!win || !hwnd) return false;
+  for (const session of sessions.values()) {
+    if (session.win === win && session.guest === hwnd) return true;
+  }
+  return false;
+}
+
+/**
+ * La app embebida quedó tapada junto con la barra. La volvemos a mostrar
+ * sin robar el foco si el usuario no la había cambiado por una página.
+ * @param {Electron.BrowserWindow} win
+ */
+function resurfaceHost(win) {
+  if (!win || win.isDestroyed()) return;
+  for (const session of sessions.values()) {
+    if (session.win !== win || session.detached || session.suspended) continue;
+    if (!session.guest || !win32.isAlive(session.guest)) continue;
+    try {
+      if (!win32.isWindowVisible(session.guest)) win32.showWindowNoActivate(session.guest);
+    } catch {
+      /* sigue el redibujo */
+    }
+    try {
+      win32.redrawWindow(session.guest);
+    } catch {
+      /* noop */
+    }
+    try {
+      fitGuest(session, false);
+    } catch {
+      /* el invitado puede estar cerrándose */
+    }
+  }
 }
 
 /**
@@ -854,4 +899,11 @@ function refitOpenGuests() {
   }
 }
 
-module.exports = { openEmbeddedApp, suspendOnHost, refitOpenGuests, EMBED_CHROME_DIP };
+module.exports = {
+  openEmbeddedApp,
+  suspendOnHost,
+  refitOpenGuests,
+  hostOwnsGuest,
+  resurfaceHost,
+  EMBED_CHROME_DIP,
+};

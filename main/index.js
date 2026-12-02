@@ -13,6 +13,21 @@ app.setName('inplaize');
 /** Windows: nombre/icono correctos en toasts y mejor correlación ventana ↔ notificación (mismo appId que electron-builder). */
 if (process.platform === 'win32') {
   app.setAppUserModelId(APP_ID);
+  /**
+   * Si Chromium marca la ventana como tapada, a veces no la vuelve a pintar
+   * al regresar desde otra app: desaparecen la barra y la página (WhatsApp)
+   * hasta cerrar y abrir de nuevo.
+   */
+  const occlusion = 'CalculateNativeWinOcclusion';
+  const current = app.commandLine.getSwitchValue('disable-features');
+  const parts = current
+    ? current
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean)
+    : [];
+  if (!parts.includes(occlusion)) parts.push(occlusion);
+  app.commandLine.appendSwitch('disable-features', parts.join(','));
 }
 /**
  * Chromium no comparte la carpeta de datos entre procesos: dos inplaize sobre
@@ -170,6 +185,11 @@ app.whenReady().then(() => {
   try {
     powerMonitor.on('resume', () => {
       registerDockGlobalShortcut(state, raiseAppFromGlobalHotkey, createWindow);
+      try {
+        require('./detached-web-frame').repaintHostsAfterOcclusion();
+      } catch {
+        /* la ventana se vuelve a pintar al enfocarla */
+      }
     });
   } catch {
     /* powerMonitor no disponible en algunos entornos */
