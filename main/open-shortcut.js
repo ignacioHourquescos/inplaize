@@ -790,15 +790,7 @@ async function openWebShortcut(shortcut) {
     win.__usualDeskShortcutLabel = shortcut.name || 'Web';
     win.__usualDeskShortcut = shortcut;
     const frame = require('./detached-web-frame');
-    const wasHibernated = !!win.__usualDeskHibernated;
-    const woke = frame.wakeHost(win);
-    // #region agent log
-    try {
-      frame.noteExistingHostReopen(win, { woke, wasHibernated });
-    } catch {
-      /* noop */
-    }
-    // #endregion
+    frame.wakeHost(win);
     if (win.isFullScreen()) win.setFullScreen(false);
     pinExplicitWebMapKey(mapKey);
     focusAppWindow(win);
@@ -1041,15 +1033,7 @@ function focusWebWindowByMapKey(mapKey, opts = {}) {
   const win = webWindowsByUrlKey.get(mapKey);
   if (!win || win.isDestroyed()) return false;
   const frame = require('./detached-web-frame');
-  const wasHibernated = !!win.__usualDeskHibernated;
-  const woke = frame.wakeHost(win);
-  // #region agent log
-  try {
-    frame.noteExistingHostReopen(win, { woke, wasHibernated, via: 'focusWebWindowByMapKey' });
-  } catch {
-    /* noop */
-  }
-  // #endregion
+  frame.wakeHost(win);
   if (win.isMinimized()) win.restore();
   if (win.isFullScreen()) win.setFullScreen(false);
   // Una ventana transparente maximizada en Windows se rellena del color del marco.

@@ -28,146 +28,6 @@ const DETACHED_URL_ROW_H = 48;
 /** La dirección se esconde al scrollear, pero la fila no cambia de alto. */
 const DETACHED_TABS_ONLY_H = 48;
 
-// #region agent log
-const AGENT_DEBUG_LOG = 'C:\\Users\\ihour\\Desktop\\repos\\varios\\docker station\\.cursor\\debug-1aefe9.log';
-function agentDebugLog(hypothesisId, location, message, data) {
-  try {
-    require('fs').appendFileSync(
-      AGENT_DEBUG_LOG,
-      `${JSON.stringify({
-        sessionId: '1aefe9',
-        runId: 'pre-fix',
-        hypothesisId,
-        location,
-        message,
-        data: data || {},
-        timestamp: Date.now(),
-      })}\n`,
-    );
-  } catch {
-    /* noop */
-  }
-}
-function agentSafeUrl(url) {
-  try {
-    const u = new URL(String(url || ''));
-    return `${u.origin}${u.pathname}`.slice(0, 100);
-  } catch {
-    return String(url || '').split('?')[0].slice(0, 100);
-  }
-}
-function agentHostSnapshot(host) {
-  try {
-    if (!host || host.isDestroyed()) return { destroyed: true };
-    const state = host.__usualDeskTabState;
-    const tab = state && state.tabs.get(state.activeId);
-    let bounds = null;
-    let url = '';
-    let crashed = false;
-    let loading = false;
-    let wcDestroyed = true;
-    try {
-      if (tab && tab.view && typeof tab.view.getBounds === 'function') bounds = tab.view.getBounds();
-    } catch {
-      bounds = null;
-    }
-    try {
-      const wc = tab && tab.view && tab.view.webContents;
-      if (wc && !wc.isDestroyed()) {
-        wcDestroyed = false;
-        url = agentSafeUrl(wc.getURL());
-        crashed = !!wc.isCrashed();
-        loading = !!wc.isLoading();
-      }
-    } catch {
-      wcDestroyed = true;
-    }
-    let browserViews = -1;
-    let childViews = -1;
-    try {
-      browserViews = host.getBrowserViews().length;
-    } catch {
-      browserViews = -1;
-    }
-    try {
-      childViews = host.contentView && host.contentView.children ? host.contentView.children.length : -1;
-    } catch {
-      childViews = -1;
-    }
-    let content = null;
-    try {
-      content = host.getContentSize();
-    } catch {
-      content = null;
-    }
-    let opacity = null;
-    try {
-      opacity = host.getOpacity();
-    } catch {
-      opacity = null;
-    }
-    return {
-      mapKey: String(host.__usualDeskDetachedOwnMapKey || '').slice(0, 90),
-      activeId: state ? state.activeId : null,
-      tabCount: state ? state.tabs.size : 0,
-      isMain: !!(tab && tab.isMain),
-      hibernated: !!host.__usualDeskHibernated,
-      hibernating: !!host.__usualDeskHibernating,
-      embedded: !!host.__usualDeskEmbeddedDesktop,
-      urlPrompt: !!host.__usualDeskUrlPromptOpen,
-      bounds,
-      content,
-      url,
-      crashed,
-      loading,
-      wcDestroyed,
-      browserViews,
-      childViews,
-      visible: !!host.isVisible(),
-      minimized: !!host.isMinimized(),
-      maximized: !!host.isMaximized(),
-      opacity,
-      focused: !!host.isFocused(),
-    };
-  } catch (err) {
-    return { error: err && err.message ? err.message : 'snapshot' };
-  }
-}
-function agentCoverState(host, hypothesisId, location) {
-  if (!host || host.isDestroyed()) return;
-  host.webContents
-    .executeJavaScript(
-      `(() => {
-        const cover = document.querySelector('.page-hibernated-cover');
-        const loader = document.getElementById('page-open-loader');
-        return {
-          coverHidden: !cover || cover.hidden === true,
-          coverHasShot: !!(cover && cover.style.backgroundImage && cover.style.backgroundImage !== 'none' && cover.style.backgroundImage !== ''),
-          loaderHidden: !loader || loader.hidden === true,
-          bodyBg: getComputedStyle(document.body).backgroundColor,
-        };
-      })()`,
-      true,
-    )
-    .then((info) => {
-      agentDebugLog(hypothesisId, location, 'cover state', info);
-    })
-    .catch(() => {});
-}
-function noteExistingHostReopen(host, extra) {
-  agentDebugLog('D', 'open-shortcut.js:openWebShortcut', 'reopen existing', {
-    ...agentHostSnapshot(host),
-    ...(extra || {}),
-  });
-  setTimeout(() => {
-    if (!host || host.isDestroyed()) return;
-    agentDebugLog('B', 'open-shortcut.js:openWebShortcut', '600ms after reopen', agentHostSnapshot(host));
-    agentCoverState(host, 'A', 'open-shortcut.js:openWebShortcut');
-  }, 600);
-}
-agentDebugLog('D', 'detached-web-frame.js:load', 'instrumented module loaded', { pid: process.pid });
-// #endregion
-
 /** null hasta leer app-settings. side = misma fila; stack = pestañas arriba. */
 let tabBarLayout = null;
 
@@ -710,16 +570,10 @@ function attachActiveTabViewOnly(host) {
   const state = tabStateOf(host);
   if (!state) return;
   if (host && (host.__usualDeskEmbeddedDesktop || host.__usualDeskHibernated)) {
-    // #region agent log
-    agentDebugLog('A', 'detached-web-frame.js:attachActiveTabViewOnly', 'bail detach all', agentHostSnapshot(host));
-    // #endregion
     for (const tab of state.tabs.values()) detachTabView(host, tab);
     return;
   }
   if (host && host.__usualDeskUrlPromptOpen) {
-    // #region agent log
-    agentDebugLog('A', 'detached-web-frame.js:attachActiveTabViewOnly', 'bail url prompt', agentHostSnapshot(host));
-    // #endregion
     for (const tab of state.tabs.values()) detachTabView(host, tab);
     return;
   }
@@ -732,13 +586,6 @@ function attachActiveTabViewOnly(host) {
   attachTabView(host, active);
   layoutActiveTabView(host);
   if (!active.isMain) kickTabViewResize(host, active);
-  // #region agent log
-  const attached = agentHostSnapshot(host);
-  const short = attached.bounds && attached.bounds.height < 20;
-  if (short || attached.browserViews === 0 || attached.wcDestroyed || attached.crashed) {
-    agentDebugLog('B', 'detached-web-frame.js:attachActiveTabViewOnly', 'attached but empty', attached);
-  }
-  // #endregion
 }
 
 function tabPartition(tab, state) {
@@ -1828,13 +1675,6 @@ function refreshLayeredSurface(host) {
       kickTabViewResize(host, tab);
     }
   }, 40);
-  // #region agent log
-  agentDebugLog('E', 'detached-web-frame.js:refreshLayeredSurface', 'bounds nudge', {
-    fix: 'post-fix',
-    w: bounds.width,
-    h: bounds.height,
-  });
-  // #endregion
 }
 
 /** Al volver a una pestaña ya abierta: la página está cargada, pero Windows no la compone. */
@@ -1882,9 +1722,6 @@ function repaintDetachedHost(host) {
   } catch {
     return;
   }
-  // #region agent log
-  agentDebugLog('E', 'detached-web-frame.js:repaintDetachedHost', 'repaint', agentHostSnapshot(host));
-  // #endregion
   try {
     require('./logger').log(
       `Repintando ventana al volver de otra app (${host.__usualDeskDetachedOwnMapKey || 'embed'})`,
@@ -2020,14 +1857,6 @@ function armSurfaceRepaint(host) {
       // adelante. Una ausencia corta es un menú; una larga es otra app.
       const cameBackFromOutside = host.__usualDeskLeftApp === true || awayMs > 400;
       host.__usualDeskLeftApp = false;
-      // #region agent log
-      if (cameBackFromOutside) {
-        agentDebugLog('E', 'detached-web-frame.js:armSurfaceRepaint', 'activate from outside', {
-          awayMs,
-          ...agentHostSnapshot(host),
-        });
-      }
-      // #endregion
       if (!cameBackFromOutside) return;
       setTimeout(() => {
         if (!host.isDestroyed()) scheduleRepaint(host);
@@ -2070,22 +1899,7 @@ function revealDetachedHost(host) {
 function wakeHost(host) {
   if (!host || host.isDestroyed()) return false;
   const sleeping = host.__usualDeskHibernated;
-  if (!sleeping) {
-    // #region agent log
-    const idle = agentHostSnapshot(host);
-    const short = idle.bounds && idle.bounds.height < 20;
-    if (idle.wcDestroyed || idle.crashed || idle.browserViews === 0 || short || idle.embedded || idle.urlPrompt) {
-      agentDebugLog('D', 'detached-web-frame.js:wakeHost', 'skip wake, view looks empty', idle);
-    }
-    // #endregion
-    return false;
-  }
-  // #region agent log
-  agentDebugLog('A', 'detached-web-frame.js:wakeHost', 'waking', {
-    ...agentHostSnapshot(host),
-    sleepUrl: agentSafeUrl(sleeping.url),
-  });
-  // #endregion
+  if (!sleeping) return false;
   host.__usualDeskHibernated = null;
 
   const mapKey = host.__usualDeskDetachedOwnMapKey;
@@ -2109,21 +1923,7 @@ function wakeHost(host) {
   attachActiveTabViewOnly(host);
   broadcastTabsToHost(host);
   sendHostNav(host);
-  loadWebContentsUrl(wc, sleeping.url || shortcut.url || 'about:blank').catch((err) => {
-    // #region agent log
-    agentDebugLog('C', 'detached-web-frame.js:wakeHost', 'load failed', {
-      error: err && err.message ? String(err.message).slice(0, 160) : 'load',
-    });
-    // #endregion
-  });
-  // #region agent log
-  agentDebugLog('B', 'detached-web-frame.js:wakeHost', 'after attach', agentHostSnapshot(host));
-  setTimeout(() => {
-    if (!host || host.isDestroyed()) return;
-    agentDebugLog('C', 'detached-web-frame.js:wakeHost', '800ms after wake', agentHostSnapshot(host));
-    agentCoverState(host, 'A', 'detached-web-frame.js:wakeHost');
-  }, 800);
-  // #endregion
+  loadWebContentsUrl(wc, sleeping.url || shortcut.url || 'about:blank').catch(() => {});
   return true;
 }
 
@@ -2356,6 +2156,5 @@ module.exports = {
   sleepIdleHostTabs,
   armSurfaceRepaint,
   repaintHostsAfterOcclusion,
-  noteExistingHostReopen,
   nudgeDetachedHost,
 };
