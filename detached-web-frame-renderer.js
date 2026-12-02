@@ -742,8 +742,10 @@ function syncSubtabClose(el, tab) {
 
 function syncSubtabElement(el, tab) {
   el.classList.toggle('is-active', !!tab.isActive);
+  el.classList.toggle('is-sleeping', !!tab.sleeping);
   el.setAttribute('aria-selected', tab.isActive ? 'true' : 'false');
-  el.setAttribute('data-tooltip', tab.title || tab.url || 'Pestaña');
+  const tip = tab.title || tab.url || 'Pestaña';
+  el.setAttribute('data-tooltip', tab.sleeping ? `${tip} · en reposo` : tip);
   el.setAttribute('data-tooltip-placement', 'bottom');
   syncSubtabIcon(el, tab);
   const title = el.querySelector(':scope > .subtab-title');

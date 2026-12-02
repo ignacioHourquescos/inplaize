@@ -28,6 +28,146 @@ const DETACHED_URL_ROW_H = 48;
 /** La dirección se esconde al scrollear, pero la fila no cambia de alto. */
 const DETACHED_TABS_ONLY_H = 48;
 
+// #region agent log
+const AGENT_DEBUG_LOG = 'C:\\Users\\ihour\\Desktop\\repos\\varios\\docker station\\.cursor\\debug-1aefe9.log';
+function agentDebugLog(hypothesisId, location, message, data) {
+  try {
+    require('fs').appendFileSync(
+      AGENT_DEBUG_LOG,
+      `${JSON.stringify({
+        sessionId: '1aefe9',
+        runId: 'pre-fix',
+        hypothesisId,
+        location,
+        message,
+        data: data || {},
+        timestamp: Date.now(),
+      })}\n`,
+    );
+  } catch {
+    /* noop */
+  }
+}
+function agentSafeUrl(url) {
+  try {
+    const u = new URL(String(url || ''));
+    return `${u.origin}${u.pathname}`.slice(0, 100);
+  } catch {
+    return String(url || '').split('?')[0].slice(0, 100);
+  }
+}
+function agentHostSnapshot(host) {
+  try {
+    if (!host || host.isDestroyed()) return { destroyed: true };
+    const state = host.__usualDeskTabState;
+    const tab = state && state.tabs.get(state.activeId);
+    let bounds = null;
+    let url = '';
+    let crashed = false;
+    let loading = false;
+    let wcDestroyed = true;
+    try {
+      if (tab && tab.view && typeof tab.view.getBounds === 'function') bounds = tab.view.getBounds();
+    } catch {
+      bounds = null;
+    }
+    try {
+      const wc = tab && tab.view && tab.view.webContents;
+      if (wc && !wc.isDestroyed()) {
+        wcDestroyed = false;
+        url = agentSafeUrl(wc.getURL());
+        crashed = !!wc.isCrashed();
+        loading = !!wc.isLoading();
+      }
+    } catch {
+      wcDestroyed = true;
+    }
+    let browserViews = -1;
+    let childViews = -1;
+    try {
+      browserViews = host.getBrowserViews().length;
+    } catch {
+      browserViews = -1;
+    }
+    try {
+      childViews = host.contentView && host.contentView.children ? host.contentView.children.length : -1;
+    } catch {
+      childViews = -1;
+    }
+    let content = null;
+    try {
+      content = host.getContentSize();
+    } catch {
+      content = null;
+    }
+    let opacity = null;
+    try {
+      opacity = host.getOpacity();
+    } catch {
+      opacity = null;
+    }
+    return {
+      mapKey: String(host.__usualDeskDetachedOwnMapKey || '').slice(0, 90),
+      activeId: state ? state.activeId : null,
+      tabCount: state ? state.tabs.size : 0,
+      isMain: !!(tab && tab.isMain),
+      hibernated: !!host.__usualDeskHibernated,
+      hibernating: !!host.__usualDeskHibernating,
+      embedded: !!host.__usualDeskEmbeddedDesktop,
+      urlPrompt: !!host.__usualDeskUrlPromptOpen,
+      bounds,
+      content,
+      url,
+      crashed,
+      loading,
+      wcDestroyed,
+      browserViews,
+      childViews,
+      visible: !!host.isVisible(),
+      minimized: !!host.isMinimized(),
+      maximized: !!host.isMaximized(),
+      opacity,
+      focused: !!host.isFocused(),
+    };
+  } catch (err) {
+    return { error: err && err.message ? err.message : 'snapshot' };
+  }
+}
+function agentCoverState(host, hypothesisId, location) {
+  if (!host || host.isDestroyed()) return;
+  host.webContents
+    .executeJavaScript(
+      `(() => {
+        const cover = document.querySelector('.page-hibernated-cover');
+        const loader = document.getElementById('page-open-loader');
+        return {
+          coverHidden: !cover || cover.hidden === true,
+          coverHasShot: !!(cover && cover.style.backgroundImage && cover.style.backgroundImage !== 'none' && cover.style.backgroundImage !== ''),
+          loaderHidden: !loader || loader.hidden === true,
+          bodyBg: getComputedStyle(document.body).backgroundColor,
+        };
+      })()`,
+      true,
+    )
+    .then((info) => {
+      agentDebugLog(hypothesisId, location, 'cover state', info);
+    })
+    .catch(() => {});
+}
+function noteExistingHostReopen(host, extra) {
+  agentDebugLog('D', 'open-shortcut.js:openWebShortcut', 'reopen existing', {
+    ...agentHostSnapshot(host),
+    ...(extra || {}),
+  });
+  setTimeout(() => {
+    if (!host || host.isDestroyed()) return;
+    agentDebugLog('B', 'open-shortcut.js:openWebShortcut', '600ms after reopen', agentHostSnapshot(host));
+    agentCoverState(host, 'A', 'open-shortcut.js:openWebShortcut');
+  }, 600);
+}
+agentDebugLog('D', 'detached-web-frame.js:load', 'instrumented module loaded', { pid: process.pid });
+// #endregion
+
 /** null hasta leer app-settings. side = misma fila; stack = pestañas arriba. */
 let tabBarLayout = null;
 
@@ -171,6 +311,10 @@ function broadcastTitleBadgeToDetachedHosts(shortcutId, count) {
  *   favicon: string,
  *   loading: boolean,
  *   isMain: boolean,
+ *   sleeping?: boolean,
+ *   lastActiveAt?: number,
+ *   partition?: string,
+ *   adopted?: boolean,
  * }} DetachedTab
  * @typedef {{
  *   partition: string,
@@ -195,6 +339,26 @@ function tabStateOf(host) {
   if (!host || host.isDestroyed()) return null;
   const state = host.__usualDeskTabState;
   return state && typeof state === 'object' ? state : null;
+}
+
+/** Pestañas con proceso vivo. Las que están en reposo no ocupan renderer. */
+function countLiveTabs(state) {
+  if (!state || !state.tabs) return 0;
+  let n = 0;
+  for (const tab of state.tabs.values()) {
+    if (tab && tab.view && !tab.sleeping) n += 1;
+  }
+  return n;
+}
+
+function labelFromUrl(url) {
+  try {
+    const host = new URL(String(url || '')).hostname.replace(/^www\./, '');
+    if (host) return host;
+  } catch {
+    /* todavía no hay una dirección */
+  }
+  return 'Pestaña';
 }
 
 function activeHostWebContents(host) {
@@ -259,7 +423,13 @@ function reloadHostTab(host, tabId) {
   const id = tabId && state.tabs.has(String(tabId)) ? String(tabId) : state.activeId;
   if (!id) return false;
   const tab = state.tabs.get(id);
-  if (!tab || !tab.view) return false;
+  if (!tab) return false;
+  if (tab.sleeping) {
+    if (!wakeHostTab(host, tab)) return false;
+    if (state.activeId === id) refreshHostTabsUi(host);
+    return true;
+  }
+  if (!tab.view) return false;
   const wc = tab.view.webContents;
   if (!wc || wc.isDestroyed()) return false;
   try {
@@ -493,6 +663,7 @@ function setHostMenuDrawerOpen(host, open, editMode) {
  * @param {DetachedTab} tab
  */
 function attachTabView(host, tab) {
+  if (!tab || !tab.view) return;
   try {
     if (tab.isMain) host.addBrowserView(tab.view);
     else host.contentView.addChildView(tab.view);
@@ -506,6 +677,7 @@ function attachTabView(host, tab) {
  * @param {DetachedTab} tab
  */
 function detachTabView(host, tab) {
+  if (!tab || !tab.view) return;
   try {
     if (tab.isMain) host.removeBrowserView(tab.view);
     else host.contentView.removeChildView(tab.view);
@@ -522,7 +694,7 @@ function detachTabView(host, tab) {
  * @param {DetachedTab} tab
  */
 function kickTabViewResize(host, tab) {
-  if (!host || host.isDestroyed() || !tab) return;
+  if (!host || host.isDestroyed() || !tab || !tab.view) return;
   const [w, h] = host.getContentSize();
   const top = chromeHeightFor(host);
   try {
@@ -538,10 +710,16 @@ function attachActiveTabViewOnly(host) {
   const state = tabStateOf(host);
   if (!state) return;
   if (host && (host.__usualDeskEmbeddedDesktop || host.__usualDeskHibernated)) {
+    // #region agent log
+    agentDebugLog('A', 'detached-web-frame.js:attachActiveTabViewOnly', 'bail detach all', agentHostSnapshot(host));
+    // #endregion
     for (const tab of state.tabs.values()) detachTabView(host, tab);
     return;
   }
   if (host && host.__usualDeskUrlPromptOpen) {
+    // #region agent log
+    agentDebugLog('A', 'detached-web-frame.js:attachActiveTabViewOnly', 'bail url prompt', agentHostSnapshot(host));
+    // #endregion
     for (const tab of state.tabs.values()) detachTabView(host, tab);
     return;
   }
@@ -554,6 +732,13 @@ function attachActiveTabViewOnly(host) {
   attachTabView(host, active);
   layoutActiveTabView(host);
   if (!active.isMain) kickTabViewResize(host, active);
+  // #region agent log
+  const attached = agentHostSnapshot(host);
+  const short = attached.bounds && attached.bounds.height < 20;
+  if (short || attached.browserViews === 0 || attached.wcDestroyed || attached.crashed) {
+    agentDebugLog('B', 'detached-web-frame.js:attachActiveTabViewOnly', 'attached but empty', attached);
+  }
+  // #endregion
 }
 
 function tabPartition(tab, state) {
@@ -625,6 +810,7 @@ function buildTabsPayload(host) {
         url,
         isMain: !!tab.isMain,
         isActive: tab.id === state.activeId,
+        sleeping: !!tab.sleeping,
         canPin,
         pinned: canPin && pageIsPinned(url, sessionId),
         sessionId,
@@ -712,8 +898,10 @@ function attachSubTabEvents(host, tab) {
   /** Ctrl+Click / target=_blank desde una sub-pestaña → otra sub-pestaña de la misma ventana. */
   wc.setWindowOpenHandler((details) => subTabWindowOpenResponse(host, details));
 
-  /** La página puede autocerrarse (window.close, p. ej. popups de OAuth): quitar la pestaña. */
+  /** La página puede autocerrarse (window.close, p. ej. popups de OAuth): quitar la pestaña.
+   *  Si la estamos poniendo en reposo, el proceso se destruye a propósito y la pestaña queda. */
   wc.once('destroyed', () => {
+    if (tab.sleeping) return;
     removeSubTabFromState(host, tab.id);
   });
 }
@@ -806,37 +994,20 @@ function subTabWindowOpenResponse(host, details) {
 }
 
 /**
- * Crea la sub-pestaña de forma síncrona, sin cargar la URL: quien llama decide si
- * la carga él (openSubTabInHost) o si la carga Electron (flujo `createWindow`).
- * Si viene `existingWebContents` (invitado de window.open) se adopta tal cual:
- * ya hereda la partition/sesión del opener, que es lo que queremos.
- * `opts.partition` permite abrir la pestaña con otra sesión (router de sesiones).
- * @param {Electron.BrowserWindow} host
- * @param {string} url
- * @param {{ background?: boolean, existingWebContents?: Electron.WebContents | null, partition?: string }} [opts]
- * @returns {DetachedTab}
+ * @param {string} partition
+ * @param {Electron.WebContents | null | undefined} [existingWebContents]
+ * @returns {Electron.WebContentsView}
  */
-function createSubTabInHost(host, url, opts = {}) {
-  const state = tabStateOf(host);
-  if (!state) throw new Error('host sin estado de pestañas');
-
-  try {
-    require('./downloads-manager').registerDownloadsForPartition(
-      opts.partition || state.partition
-    );
-  } catch {
-    /* descargas centralizadas: no crítico */
-  }
-
+function createSubTabView(partition, existingWebContents) {
   const view = new WebContentsView(
-    opts.existingWebContents
-      ? { webContents: opts.existingWebContents }
+    existingWebContents
+      ? { webContents: existingWebContents }
       : {
           webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
             sandbox: true,
-            partition: opts.partition || state.partition,
+            partition,
             preload: WEB_NOTIFICATION_FOCUS_PRELOAD,
             /** Sub-pestaña en segundo plano: Chromium frena timers y animaciones para no gastar CPU. */
             backgroundThrottling: true,
@@ -844,45 +1015,96 @@ function createSubTabInHost(host, url, opts = {}) {
         }
   );
   setEmbeddedPageBackground(view);
+  return view;
+}
+
+/**
+ * @param {Electron.BrowserWindow} host
+ * @param {DetachedTab} tab
+ * @param {string} [url]
+ */
+function offerLoginOnTab(host, tab, url) {
+  const wc = tab && tab.view && tab.view.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  const state = tabStateOf(host);
+  const partition = tab.partition || (state && state.partition) || '';
+  try {
+    require('./session-router').attachLoginSessionOffer(
+      wc,
+      partition,
+      () => (host && !host.isDestroyed() ? host : null),
+      url || tab.url
+    );
+  } catch {
+    /* el login sigue mostrándose si el aviso de usuario no se pudo enganchar */
+  }
+}
+
+/**
+ * Crea la sub-pestaña de forma síncrona, sin cargar la URL: quien llama decide si
+ * la carga él (openSubTabInHost) o si la carga Electron (flujo `createWindow`).
+ * Si viene `existingWebContents` (invitado de window.open) se adopta tal cual:
+ * ya hereda la partition/sesión del opener, que es lo que queremos.
+ * `opts.asleep` deja la pestaña en la barra sin proceso, hasta que se elija.
+ * `opts.partition` permite abrir la pestaña con otra sesión (router de sesiones).
+ * @param {Electron.BrowserWindow} host
+ * @param {string} url
+ * @param {{ background?: boolean, asleep?: boolean, existingWebContents?: Electron.WebContents | null, partition?: string }} [opts]
+ * @returns {DetachedTab}
+ */
+function createSubTabInHost(host, url, opts = {}) {
+  const state = tabStateOf(host);
+  if (!state) throw new Error('host sin estado de pestañas');
 
   const tabPartition = opts.existingWebContents
     ? state.partition
     : opts.partition || state.partition;
+  const asleep = opts.asleep === true && opts.background === true && !opts.existingWebContents;
+
   try {
-    require('./session-router').attachLoginSessionOffer(
-      view.webContents,
-      tabPartition,
-      () => (host && !host.isDestroyed() ? host : null),
-      url
-    );
+    require('./downloads-manager').registerDownloadsForPartition(tabPartition);
   } catch {
-    /* el login sigue mostrándose si el aviso de usuario no se pudo enganchar */
+    /* descargas centralizadas: no crítico */
   }
 
   const id = nextSubTabId();
   /** @type {DetachedTab} */
   const tab = {
     id,
-    view,
-    title: 'Cargando…',
+    view: null,
+    title: asleep
+      ? (typeof opts.title === 'string' && opts.title.trim()) || labelFromUrl(url)
+      : 'Cargando…',
     url: String(url || ''),
     favicon: '',
-    loading: true,
+    loading: !asleep,
     isMain: false,
+    sleeping: asleep,
+    lastActiveAt: Date.now(),
+    partition: tabPartition,
+    adopted: !!opts.existingWebContents,
   };
   state.tabs.set(id, tab);
   state.order.push(id);
-  attachSubTabEvents(host, tab);
+
+  if (!asleep) {
+    tab.view = createSubTabView(tabPartition, opts.existingWebContents || null);
+    offerLoginOnTab(host, tab, url);
+    attachSubTabEvents(host, tab);
+  }
 
   if (!opts.background) {
     state.activeId = id;
+    tab.lastActiveAt = Date.now();
   }
   refreshHostTabsUi(host);
 
-  if (!host.isDestroyed()) {
+  if (!asleep && !host.isDestroyed()) {
     if (host.isMinimized()) host.restore();
     if (!opts.background) host.focus();
   }
+
+  if (!tab.view) return tab;
 
   // Electron aplica el tamaño pedido por window.open DESPUÉS de que createWindow
   // retorna; re-forzamos el layout en el siguiente tick y cuando el DOM esté listo.
@@ -892,8 +1114,8 @@ function createSubTabInHost(host, url, opts = {}) {
     kickTabViewResize(host, tab);
   };
   setImmediate(kickIfActive);
-  view.webContents.once('dom-ready', kickIfActive);
-  view.webContents.once('did-finish-load', kickIfActive);
+  tab.view.webContents.once('dom-ready', kickIfActive);
+  tab.view.webContents.once('did-finish-load', kickIfActive);
 
   return tab;
 }
@@ -909,11 +1131,12 @@ function createSubTabInHost(host, url, opts = {}) {
 /**
  * @param {Electron.BrowserWindow} host
  * @param {string} url
- * @param {{ background?: boolean, partition?: string, loadOptions?: Electron.LoadURLOptions }} [opts]
+ * @param {{ background?: boolean, asleep?: boolean, partition?: string, loadOptions?: Electron.LoadURLOptions }} [opts]
  * @returns {Promise<string>} id de la pestaña creada
  */
 async function openSubTabInHost(host, url, opts = {}) {
   const tab = createSubTabInHost(host, url, opts);
+  if (tab.sleeping || !tab.view) return tab.id;
   try {
     await tab.view.webContents.loadURL(url, opts.loadOptions);
   } catch {
@@ -923,12 +1146,104 @@ async function openSubTabInHost(host, url, opts = {}) {
 }
 
 /**
+ * Vuelve a crear el proceso de una sub-pestaña que estaba en reposo.
+ * @param {Electron.BrowserWindow} host
+ * @param {DetachedTab} tab
+ * @returns {boolean}
+ */
+function wakeHostTab(host, tab) {
+  if (!host || host.isDestroyed() || !tab || tab.isMain || !tab.sleeping) return false;
+  const state = tabStateOf(host);
+  if (!state) return false;
+  const partition = tab.partition || state.partition;
+  tab.view = createSubTabView(partition, null);
+  tab.sleeping = false;
+  tab.loading = true;
+  tab.lastActiveAt = Date.now();
+  offerLoginOnTab(host, tab, tab.url);
+  attachSubTabEvents(host, tab);
+  const url = tab.url || '';
+  if (url) {
+    tab.view.webContents.loadURL(url).catch(() => {
+      tab.loading = false;
+    });
+  } else {
+    tab.loading = false;
+  }
+  return true;
+}
+
+/**
+ * Destruye el proceso de una sub-pestaña que no se está viendo.
+ * La pestaña queda en la barra y se vuelve a cargar al elegirla.
+ * @param {Electron.BrowserWindow} host
+ * @param {DetachedTab} tab
+ * @returns {boolean}
+ */
+function sleepHostTab(host, tab) {
+  if (!host || !tab || tab.sleeping || tab.adopted || tab.isMain || !tab.view) return false;
+  const wc = tab.view.webContents;
+  try {
+    if (!wc || wc.isDestroyed()) {
+      tab.view = null;
+      tab.sleeping = true;
+      tab.loading = false;
+      return true;
+    }
+    if (wc.isCurrentlyAudible()) return false;
+    const current = wc.getURL();
+    if (current) tab.url = current;
+  } catch {
+    return false;
+  }
+  detachTabView(host, tab);
+  tab.sleeping = true;
+  tab.loading = false;
+  try {
+    wc.destroy();
+  } catch {
+    /* el proceso ya se estaba yendo */
+  }
+  tab.view = null;
+  return true;
+}
+
+/**
+ * @param {Electron.BrowserWindow} host
+ * @param {number} idleMs
+ * @returns {number}
+ */
+function sleepIdleHostTabs(host, idleMs) {
+  const state = tabStateOf(host);
+  if (!state || !host || host.isDestroyed() || host.__usualDeskHibernated || host.__usualDeskHibernating) {
+    return 0;
+  }
+  const now = Date.now();
+  let count = 0;
+  for (const tab of state.tabs.values()) {
+    if (!tab || tab.id === state.activeId || tab.isMain || tab.adopted || tab.sleeping || !tab.view) continue;
+    const last = Number(tab.lastActiveAt) || 0;
+    if (now - last < idleMs) continue;
+    if (sleepHostTab(host, tab)) count += 1;
+  }
+  if (count) broadcastTabsToHost(host);
+  return count;
+}
+
+/**
  * @param {Electron.BrowserWindow} host
  * @param {string} tabId
  */
 function selectHostTab(host, tabId) {
   const state = tabStateOf(host);
   if (!state || !state.tabs.has(tabId)) return false;
+  if (state.activeId !== tabId) {
+    const prev = state.tabs.get(state.activeId);
+    if (prev) prev.lastActiveAt = Date.now();
+  }
+  const tab = state.tabs.get(tabId);
+  if (tab && tab.sleeping) wakeHostTab(host, tab);
+  if (tab) tab.lastActiveAt = Date.now();
   state.activeId = tabId;
   try {
     require('./embed-app-host').suspendOnHost(host);
@@ -984,7 +1299,7 @@ function closeHostTab(host, tabId) {
 
   const tab = state.tabs.get(tabId);
   removeSubTabFromState(host, tabId);
-  const wc = tab.view.webContents;
+  const wc = tab && tab.view && tab.view.webContents;
   try {
     if (wc && !wc.isDestroyed() && typeof wc.destroy === 'function') wc.destroy();
   } catch {
@@ -998,7 +1313,7 @@ function destroyAllHostTabs(host) {
   if (!state) return;
   for (const tab of state.tabs.values()) {
     detachTabView(host, tab);
-    const wc = tab.view.webContents;
+    const wc = tab.view && tab.view.webContents;
     try {
       if (wc && !wc.isDestroyed() && typeof wc.destroy === 'function') wc.destroy();
     } catch {
@@ -1273,7 +1588,7 @@ async function hibernateHost(host) {
   host.__usualDeskHibernating = false;
 
   // El usuario pudo volver a la ventana mientras se tomaba la captura.
-  if (host.isDestroyed() || wc.isDestroyed() || host.isFocused() || state.tabs.size > 1) return false;
+  if (host.isDestroyed() || wc.isDestroyed() || host.isFocused() || countLiveTabs(state) > 1) return false;
 
   let url = '';
   try {
@@ -1463,29 +1778,20 @@ function presentHostWhenPageReady(host, wc) {
  * @param {Electron.BrowserWindow} host
  */
 function refreshLayeredSurface(host) {
-  let maximized = false;
+  if (!host || host.isDestroyed()) return;
   try {
-    maximized = host.isMaximized();
+    if (host.isMinimized()) return;
   } catch {
-    maximized = false;
-  }
-  if (maximized) {
-    let opacity = 1;
-    try {
-      opacity = typeof host.getOpacity === 'function' ? host.getOpacity() : 1;
-      host.setOpacity(opacity > 0.99 ? 0.99 : opacity);
-    } catch {
-      return;
-    }
-    setTimeout(() => {
-      if (host.isDestroyed()) return;
-      try {
-        host.setOpacity(opacity || 1);
-      } catch {
-        /* la ventana sigue visible */
-      }
-    }, 32);
     return;
+  }
+  // isMaximized() da true con solo ocupar el área de trabajo: no es un zoom
+  // real de Windows. En ese estado el atajo de opacidad no recomponía el
+  // BrowserView y quedaba el lienzo del marco.
+  try {
+    const win32 = require('./win32-window');
+    win32.unmaximize(win32.hwndFromBrowserWindow(host));
+  } catch {
+    /* sin user32 igual se mueve un pixel */
   }
   let bounds = null;
   try {
@@ -1493,7 +1799,7 @@ function refreshLayeredSurface(host) {
   } catch {
     bounds = null;
   }
-  if (!bounds) return;
+  if (!bounds || bounds.width < 2 || bounds.height < 2) return;
   try {
     host.setBounds({
       x: bounds.x,
@@ -1507,11 +1813,34 @@ function refreshLayeredSurface(host) {
   setTimeout(() => {
     if (host.isDestroyed()) return;
     try {
-      if (!host.isMaximized()) host.setBounds(bounds);
+      if (!host.isMinimized()) host.setBounds(bounds);
     } catch {
       /* el usuario pudo haber movido la ventana */
     }
+    const state = tabStateOf(host);
+    const tab = state && state.tabs.get(state.activeId);
+    if (tab && tab.view) {
+      try {
+        if (tab.isMain && typeof host.setTopBrowserView === 'function') host.setTopBrowserView(tab.view);
+      } catch {
+        /* la vista sigue enganchada */
+      }
+      kickTabViewResize(host, tab);
+    }
   }, 40);
+  // #region agent log
+  agentDebugLog('E', 'detached-web-frame.js:refreshLayeredSurface', 'bounds nudge', {
+    fix: 'post-fix',
+    w: bounds.width,
+    h: bounds.height,
+  });
+  // #endregion
+}
+
+/** Al volver a una pestaña ya abierta: la página está cargada, pero Windows no la compone. */
+function nudgeDetachedHost(host) {
+  if (!host || host.isDestroyed() || !host.__usualDeskTransparentChrome) return;
+  refreshLayeredSurface(host);
 }
 
 /**
@@ -1553,6 +1882,9 @@ function repaintDetachedHost(host) {
   } catch {
     return;
   }
+  // #region agent log
+  agentDebugLog('E', 'detached-web-frame.js:repaintDetachedHost', 'repaint', agentHostSnapshot(host));
+  // #endregion
   try {
     require('./logger').log(
       `Repintando ventana al volver de otra app (${host.__usualDeskDetachedOwnMapKey || 'embed'})`,
@@ -1688,6 +2020,14 @@ function armSurfaceRepaint(host) {
       // adelante. Una ausencia corta es un menú; una larga es otra app.
       const cameBackFromOutside = host.__usualDeskLeftApp === true || awayMs > 400;
       host.__usualDeskLeftApp = false;
+      // #region agent log
+      if (cameBackFromOutside) {
+        agentDebugLog('E', 'detached-web-frame.js:armSurfaceRepaint', 'activate from outside', {
+          awayMs,
+          ...agentHostSnapshot(host),
+        });
+      }
+      // #endregion
       if (!cameBackFromOutside) return;
       setTimeout(() => {
         if (!host.isDestroyed()) scheduleRepaint(host);
@@ -1730,7 +2070,22 @@ function revealDetachedHost(host) {
 function wakeHost(host) {
   if (!host || host.isDestroyed()) return false;
   const sleeping = host.__usualDeskHibernated;
-  if (!sleeping) return false;
+  if (!sleeping) {
+    // #region agent log
+    const idle = agentHostSnapshot(host);
+    const short = idle.bounds && idle.bounds.height < 20;
+    if (idle.wcDestroyed || idle.crashed || idle.browserViews === 0 || short || idle.embedded || idle.urlPrompt) {
+      agentDebugLog('D', 'detached-web-frame.js:wakeHost', 'skip wake, view looks empty', idle);
+    }
+    // #endregion
+    return false;
+  }
+  // #region agent log
+  agentDebugLog('A', 'detached-web-frame.js:wakeHost', 'waking', {
+    ...agentHostSnapshot(host),
+    sleepUrl: agentSafeUrl(sleeping.url),
+  });
+  // #endregion
   host.__usualDeskHibernated = null;
 
   const mapKey = host.__usualDeskDetachedOwnMapKey;
@@ -1754,7 +2109,21 @@ function wakeHost(host) {
   attachActiveTabViewOnly(host);
   broadcastTabsToHost(host);
   sendHostNav(host);
-  loadWebContentsUrl(wc, sleeping.url || shortcut.url || 'about:blank').catch(() => {});
+  loadWebContentsUrl(wc, sleeping.url || shortcut.url || 'about:blank').catch((err) => {
+    // #region agent log
+    agentDebugLog('C', 'detached-web-frame.js:wakeHost', 'load failed', {
+      error: err && err.message ? String(err.message).slice(0, 160) : 'load',
+    });
+    // #endregion
+  });
+  // #region agent log
+  agentDebugLog('B', 'detached-web-frame.js:wakeHost', 'after attach', agentHostSnapshot(host));
+  setTimeout(() => {
+    if (!host || host.isDestroyed()) return;
+    agentDebugLog('C', 'detached-web-frame.js:wakeHost', '800ms after wake', agentHostSnapshot(host));
+    agentCoverState(host, 'A', 'detached-web-frame.js:wakeHost');
+  }, 800);
+  // #endregion
   return true;
 }
 
@@ -1984,6 +2353,9 @@ module.exports = {
   setEmbeddedDesktopCover,
   hibernateHost,
   wakeHost,
+  sleepIdleHostTabs,
   armSurfaceRepaint,
   repaintHostsAfterOcclusion,
+  noteExistingHostReopen,
+  nudgeDetachedHost,
 };

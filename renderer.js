@@ -254,6 +254,7 @@ let blockLooseNavResume = false;
 
 async function goToDockWelcomeHome(view) {
   blockLooseNavResume = true;
+  looseNavResumeToken += 1;
   looseNavResumePending = false;
   applyHomeView(normalizeHomeView(view));
   try {
@@ -5023,6 +5024,55 @@ let looseNavState = {
 
 /** Dock oculto con navegación abierta: se retoma el estado al volver a expandir. */
 let looseNavResumePending = false;
+/** Cierre pedido al colapsar. Mientras vive, un aviso de la página no puede cancelar la retomada. */
+let looseNavCloseInFlight = null;
+let looseNavResumeToken = 0;
+let looseNavResumeJob = null;
+
+function beginLooseNavCloseForCollapse() {
+  looseNavResumePending = true;
+  const flight = Promise.resolve(window.usualDesk.looseNavClose()).catch(() => {});
+  looseNavCloseInFlight = flight;
+  flight.finally(() => {
+    if (looseNavCloseInFlight === flight) looseNavCloseInFlight = null;
+  });
+}
+
+/** Vuelve a la navegación del perfil si el dock sigue abierto y nadie pidió la home. */
+function kickLooseNavResume() {
+  if (looseNavResumeJob || blockLooseNavResume || !looseNavResumePending) return;
+  const token = ++looseNavResumeToken;
+  const job = (async () => {
+    const flight = looseNavCloseInFlight;
+    if (flight) {
+      try {
+        await flight;
+      } catch {
+        /* el cierre ya falló: igual intentamos reabrir */
+      }
+    }
+    if (token !== looseNavResumeToken || !looseNavResumePending || blockLooseNavResume) return;
+    if (!sidebar.classList.contains('open')) return;
+    if (looseNavState.active) {
+      looseNavResumePending = false;
+      scheduleLooseNavViewportSync();
+      return;
+    }
+    try {
+      await window.usualDesk.looseNavOpen?.();
+    } catch {
+      looseNavResumePending = false;
+      renderLooseNavBar(looseNavState);
+      return;
+    }
+    if (token !== looseNavResumeToken) return;
+    looseNavResumePending = false;
+  })();
+  looseNavResumeJob = job;
+  job.finally(() => {
+    if (looseNavResumeJob === job) looseNavResumeJob = null;
+  });
+}
 
 let lastSentViewportBounds = null;
 let viewportBoundsFrame = 0;
@@ -7273,14 +7323,19 @@ function focusOmniboxFromHotkey() {
 }
 
 function renderLooseNavBar(state) {
+  // Título o favicon que salió antes de que el cierre pise el modo.
+  // Si lo aplicamos, la barra se apaga y queda Descargas con la página despegada.
+  if (looseNavCloseInFlight && state && state.active) return;
+
   const wasLoose = !!looseNavState.active;
   looseNavState = state || looseNavState;
 
   if (!looseNavBar) return;
   if (looseNavState.active) {
-    looseNavResumePending = false;
+    if (!looseNavCloseInFlight) looseNavResumePending = false;
   } else if (looseNavResumePending) {
     lastSentViewportBounds = null;
+    if (sidebar.classList.contains('open') && !blockLooseNavResume) kickLooseNavResume();
     return;
   }
 
@@ -7459,20 +7514,24 @@ function initLooseNavUiEvents() {
   // Las pestañas quedan en memoria y, por perfil, en disco: al volver a abrir
   // el dock se retoma la que estaba activa.
   window.usualDesk.onSidebarState((expanded) => {
-    if (!expanded && looseNavState.active) {
+    if (!expanded && (looseNavState.active || looseNavCloseInFlight)) {
       looseNavResumePending = true;
-      window.usualDesk.looseNavClose().catch(() => {});
-    } else if (!expanded) {
+      if (looseNavState.active && !looseNavCloseInFlight) beginLooseNavCloseForCollapse();
+      return;
+    }
+    if (!expanded) {
       looseNavResumePending = false;
-    } else if (looseNavState.active) {
+      return;
+    }
+    // Expandir mientras el cierre sigue en vuelo no cancela la retomada:
+    // si no, el aviso de la página gana y te deja en Descargas sin barra.
+    if (looseNavResumePending && !blockLooseNavResume) {
+      kickLooseNavResume();
+      return;
+    }
+    if (looseNavState.active) {
       looseNavResumePending = false;
       scheduleLooseNavViewportSync();
-    } else if (looseNavResumePending && !blockLooseNavResume) {
-      const resume = window.usualDesk.looseNavOpen?.() || Promise.reject();
-      resume.catch(() => {
-        looseNavResumePending = false;
-        renderLooseNavBar(looseNavState);
-      });
     }
   });
 

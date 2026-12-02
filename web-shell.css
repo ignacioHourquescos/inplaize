@@ -930,6 +930,10 @@ html.is-strip-compose[data-url-slide='down'] .shortcut-browser-toolbar.is-editin
   background: var(--ud-chrome-soft-hover);
 }
 
+.subtab.is-sleeping:not(.is-active) {
+  opacity: 0.55;
+}
+
 .subtab.is-active {
   background: color-mix(in srgb, var(--ud-chrome-text) 13%, transparent);
   color: var(--ud-chrome-text);

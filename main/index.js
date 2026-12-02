@@ -161,6 +161,24 @@ app.whenReady().then(() => {
   }
   const { raiseAppFromGlobalHotkey } = registerIpcHandlers(state);
   log(`App started — userData: ${app.getPath('userData')}`);
+  // #region agent log
+  try {
+    require('fs').appendFileSync(
+      'C:\\Users\\ihour\\Desktop\\repos\\varios\\docker station\\.cursor\\debug-1aefe9.log',
+      `${JSON.stringify({
+        sessionId: '1aefe9',
+        runId: 'pre-fix',
+        hypothesisId: 'D',
+        location: 'main/index.js:ready',
+        message: 'app ready',
+        data: { pid: process.pid },
+        timestamp: Date.now(),
+      })}\n`,
+    );
+  } catch {
+    /* noop */
+  }
+  // #endregion
   analytics.track('app_started', { platform: process.platform });
   enableAutoStart();
 

@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('path');
-const { BrowserWindow, app } = require('electron');
+const { BrowserWindow, app, webContents } = require('electron');
 const { log } = require('./logger');
 const { dockWindowBoundsForWorkArea, applyDockWindowBounds } = require('./window-bounds');
 const { setDockWindow } = require('./dock-window-bridge');
@@ -133,6 +133,39 @@ function createDockWindow(display, state) {
     }
   }
   /**
+   * Un iframe de la página (Google, un anuncio) es otro WebContents.
+   * `isFocused()` del BrowserView da false y, si no lo contamos, el dock
+   * se cierra solo: desaparece la barra y queda la home de Descargas.
+   * @param {Electron.BrowserWindow} target
+   * @param {Electron.WebContents | null | undefined} wc
+   */
+  function webContentsOwnedBy(target, wc) {
+    let current = wc;
+    const seen = new Set();
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      try {
+        if (current.isDestroyed()) return false;
+      } catch {
+        return false;
+      }
+      try {
+        if (BrowserWindow.fromWebContents(current) === target) return true;
+      } catch {
+        /* sigue por el host */
+      }
+      let host = null;
+      try {
+        host = current.hostWebContents || null;
+      } catch {
+        host = null;
+      }
+      current = host || null;
+    }
+    return false;
+  }
+
+  /**
    * Con el navegador embebido, apretar un icono de la franja mueve el foco
    * entre el BrowserView y la barra. Eso dispara `blur` aunque el cursor
    * siga sobre el dock. Si cerramos en ese instante, mantener apretado el
@@ -166,6 +199,12 @@ function createDockWindow(display, state) {
         const wc = view && view.webContents;
         if (wc && !wc.isDestroyed() && wc.isFocused()) return true;
       }
+    } catch {
+      /* noop */
+    }
+    try {
+      const focusedWc = webContents.getFocusedWebContents();
+      if (focusedWc && webContentsOwnedBy(target, focusedWc)) return true;
     } catch {
       /* noop */
     }

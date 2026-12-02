@@ -778,7 +778,6 @@ async function openWebShortcut(shortcut) {
   const mapKey = webMapKey(shortcut);
   const { notificationsMuted: desiredNotificationsMuted, audioMuted: desiredAudioMuted } =
     desiredWebMuteState(shortcut, mapKey);
-  const crmJustLoaded = await require('./whatsapp-crm-extension').ensureCrmExtension(shortcut, partition);
   let win = webWindowsByUrlKey.get(mapKey);
   if (win && !win.isDestroyed()) {
     try {
@@ -790,15 +789,28 @@ async function openWebShortcut(shortcut) {
     win.__usualDeskWebMapKey = mapKey;
     win.__usualDeskShortcutLabel = shortcut.name || 'Web';
     win.__usualDeskShortcut = shortcut;
-    const woke = require('./detached-web-frame').wakeHost(win);
+    const frame = require('./detached-web-frame');
+    const wasHibernated = !!win.__usualDeskHibernated;
+    const woke = frame.wakeHost(win);
+    // #region agent log
+    try {
+      frame.noteExistingHostReopen(win, { woke, wasHibernated });
+    } catch {
+      /* noop */
+    }
+    // #endregion
     if (win.isFullScreen()) win.setFullScreen(false);
     pinExplicitWebMapKey(mapKey);
     focusAppWindow(win);
+    try {
+      frame.nudgeDetachedHost(win);
+    } catch {
+      /* la ventana igual queda adelante */
+    }
     win.__usualDeskNotificationsMuted = desiredNotificationsMuted;
     const hosted = getHostedWebContents(win);
     if (hosted) hosted.setAudioMuted(desiredAudioMuted);
     else win.webContents.setAudioMuted(desiredAudioMuted);
-    if (crmJustLoaded && !woke && hosted && !hosted.isDestroyed()) hosted.reload();
     pushTitleBadgeFromWindow(win, shortcut.id);
     wireWebWindowFocusTracking(win, mapKey);
     setLastFocusedWebMapKey(mapKey);
@@ -856,6 +868,7 @@ function stampWorkspaceTab(tab, member) {
   if (!tab || !member) return;
   tab.workspaceUrl = member.url;
   tab.partition = partitionFromSessionId(member.sessionId);
+  if (tab.sleeping && member.name) tab.title = String(member.name);
 }
 
 /**
@@ -949,6 +962,8 @@ async function openWorkspaceTabsNow(workspace, mapKey) {
       frame
         .openSubTabInHost(win, member.url.trim(), {
           background: true,
+          asleep: true,
+          title: member.name || '',
           partition: partitionFromSessionId(member.sessionId),
         })
         .then((tabId) => {
@@ -1025,12 +1040,27 @@ function focusWebWindowByMapKey(mapKey, opts = {}) {
   if (!mapKey || typeof mapKey !== 'string') return false;
   const win = webWindowsByUrlKey.get(mapKey);
   if (!win || win.isDestroyed()) return false;
-  require('./detached-web-frame').wakeHost(win);
+  const frame = require('./detached-web-frame');
+  const wasHibernated = !!win.__usualDeskHibernated;
+  const woke = frame.wakeHost(win);
+  // #region agent log
+  try {
+    frame.noteExistingHostReopen(win, { woke, wasHibernated, via: 'focusWebWindowByMapKey' });
+  } catch {
+    /* noop */
+  }
+  // #endregion
   if (win.isMinimized()) win.restore();
   if (win.isFullScreen()) win.setFullScreen(false);
-  if (!win.isMaximized()) win.maximize();
+  // Una ventana transparente maximizada en Windows se rellena del color del marco.
+  if (!win.__usualDeskTransparentChrome && !win.isMaximized()) win.maximize();
   pinExplicitWebMapKey(mapKey);
   focusAppWindow(win);
+  try {
+    frame.nudgeDetachedHost(win);
+  } catch {
+    /* la ventana igual queda adelante */
+  }
   const hosted = getHostedWebContents(win);
   if (opts && opts.searchBar) {
     const focusShell = () => {

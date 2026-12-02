@@ -706,7 +706,7 @@ function registerIpcHandlers(state) {
 
     if (win.isFullScreen()) win.setFullScreen(false);
 
-    if (!win.isMaximized()) win.maximize();
+    if (!win.__usualDeskTransparentChrome && !win.isMaximized()) win.maximize();
 
     win.show();
 

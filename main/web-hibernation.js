@@ -12,8 +12,24 @@ const LOOSE_TAB_MAX_IDLE_MS = 10 * 60 * 1000;
 let timer = null;
 
 /**
- * Solo se duerme una página que nadie mira ni escucha y que no perdería nada:
- * sin sub-pestañas (pueden tener trabajo sin guardar) ni avisos activos.
+ * Páginas con renderer todavía vivo. Las pestañas en reposo no cuentan:
+ * no tienen proceso ni trabajo sin guardar.
+ * @param {{ tabs?: Map<string, { view?: unknown, sleeping?: boolean }> } | null | undefined} state
+ */
+function countLiveTabs(state) {
+  if (!state || !state.tabs) return 0;
+  let n = 0;
+  for (const tab of state.tabs.values()) {
+    if (tab && tab.view && !tab.sleeping) n += 1;
+  }
+  return n;
+}
+
+/**
+ * Solo se duerme una página que nadie mira ni escucha.
+ * Las pestañas ocultas ya descargadas no impiden el reposo.
+ * Una página con avisos sigue cargada mientras la ventana está en pantalla;
+ * minimizada, también se suelta: al volver se recarga.
  * @param {Electron.BrowserWindow} host
  * @param {number} idleMs
  * @param {number} now
@@ -28,7 +44,7 @@ function canHibernate(host, idleMs, now) {
   if (now - lastActive < idleMs) return false;
 
   const state = host.__usualDeskTabState;
-  if (!state || state.tabs.size !== 1) return false;
+  if (!state || countLiveTabs(state) !== 1) return false;
 
   const wc = host.__usualDeskHostedWebContents;
   if (!wc || wc.isDestroyed()) return false;
@@ -38,7 +54,15 @@ function canHibernate(host, idleMs, now) {
     return false;
   }
 
-  if (host.__usualDeskPageNotifies && host.__usualDeskNotificationsMuted !== true) return false;
+  if (host.__usualDeskPageNotifies && host.__usualDeskNotificationsMuted !== true) {
+    let minimized = false;
+    try {
+      minimized = host.isMinimized();
+    } catch {
+      minimized = false;
+    }
+    if (!minimized) return false;
+  }
   return true;
 }
 
@@ -53,7 +77,16 @@ async function sweep() {
   } catch (err) {
     log(`No se pudieron poner en reposo pestañas de navegación: ${err && err.message ? err.message : err}`);
   }
-  const { hibernateHost } = require('./detached-web-frame');
+  const { hibernateHost, sleepIdleHostTabs } = require('./detached-web-frame');
+  let hiddenTabs = 0;
+  for (const host of BrowserWindow.getAllWindows()) {
+    try {
+      hiddenTabs += sleepIdleHostTabs(host, idleMs) || 0;
+    } catch (err) {
+      log(`No se pudo poner en reposo una pestaña oculta: ${err && err.message ? err.message : err}`);
+    }
+  }
+  if (hiddenTabs) log(`Pestañas ocultas en reposo: ${hiddenTabs}`);
   for (const host of BrowserWindow.getAllWindows()) {
     if (!canHibernate(host, idleMs, now)) continue;
     try {
