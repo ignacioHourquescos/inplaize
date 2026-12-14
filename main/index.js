@@ -167,16 +167,29 @@ app.whenReady().then(() => {
   createWindow();
   try {
     const { attachStripChromeLock } = require('./strip-chrome-lock-inject');
+    // #region agent log
+    global.__dbgDock17201a = () => { try { const d = require('./dock-window-bridge').getDockWindow(); if (!d || d.isDestroyed()) return null; return { id: d.id, aot: d.isAlwaysOnTop(), vis: d.isVisible(), min: d.isMinimized(), b: d.getBounds() }; } catch (e) { return 'err'; } };
+    global.__dbg17201a = (hyp, loc, msg, data) => { fetch('http://127.0.0.1:7829/ingest/7f36440f-6e30-4c05-83b0-0a8588df02f2',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'17201a'},body:JSON.stringify({sessionId:'17201a',runId:'run3',hypothesisId:hyp,location:loc,message:msg,data:{...data,dock:global.__dbgDock17201a()},timestamp:Date.now()})}).catch(()=>{}); };
+    const dbgWatch17201a = (win) => { try { const rep = (ev) => { try { if (win.isDestroyed()) return; const dk = require('./dock-window-bridge').getDockWindow(); if (dk === win) { global.__dbg17201a('A,B', 'index.js:win-event', 'DOCK ' + ev, {}); return; } global.__dbg17201a('A,B,C,D', 'index.js:win-event', 'ventana ' + ev, { id: win.id, url: win.webContents && !win.webContents.isDestroyed() ? win.webContents.getURL().slice(-40) : '', key: String(win.__usualDeskWebMapKey || win.__usualDeskShortcutLabel || ''), b: win.getBounds(), vis: win.isVisible(), aot: win.isAlwaysOnTop(), max: win.isMaximized(), focused: win.isFocused() }); } catch (e) {} }; for (const ev of ['show', 'hide', 'minimize', 'restore', 'maximize', 'unmaximize', 'focus', 'blur', 'always-on-top-changed', 'resized', 'moved']) win.on(ev, () => rep(ev)); } catch (e) {} };
+    // #endregion
     app.on('browser-window-created', (_e, win) => {
+      // #region agent log
+      dbgWatch17201a(win);
+      // #endregion
       if (win && !win.isDestroyed()) attachStripChromeLock(win.webContents);
     });
     BrowserWindow.getAllWindows().forEach((win) => {
+      // #region agent log
+      dbgWatch17201a(win);
+      // #endregion
       if (win && !win.isDestroyed()) attachStripChromeLock(win.webContents);
     });
   } catch {
     /* noop */
   }
-  require('./web-hibernation').startWebHibernation();
+  // #region agent log
+  fetch('http://127.0.0.1:7829/ingest/7f36440f-6e30-4c05-83b0-0a8588df02f2',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'86c515'},body:JSON.stringify({sessionId:'86c515',runId:'post-fix',hypothesisId:'A',location:'main/index.js:179',message:'arranque sin barrido de reposo',data:{barridoDeReposo:(()=>{try{require.resolve('./web-hibernation');return true;}catch(e){return false;}})()},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
   require('./process-report').startProcessReports();
   require('./usage-snapshot').startUsageSnapshots();
 

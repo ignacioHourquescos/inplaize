@@ -201,16 +201,6 @@ function tabStateOf(host) {
   return state && typeof state === 'object' ? state : null;
 }
 
-/** Pestañas con proceso vivo. Las que están en reposo no ocupan renderer. */
-function countLiveTabs(state) {
-  if (!state || !state.tabs) return 0;
-  let n = 0;
-  for (const tab of state.tabs.values()) {
-    if (tab && tab.view && !tab.sleeping) n += 1;
-  }
-  return n;
-}
-
 function labelFromUrl(url) {
   try {
     const host = new URL(String(url || '')).hostname.replace(/^www\./, '');
@@ -451,16 +441,45 @@ function setHostUrlPromptOpen(host, open) {
   attachActiveTabViewOnly(host);
 }
 
-function placeActiveTabView(host, tab, top) {
-  const [w, h] = host.getContentSize();
-  const y = Math.max(0, Math.round(top));
+/**
+ * getContentSize() devuelve 0 al minimizar o al tapar la ventana. Ese 0 no es
+ * el tamaño real: getBounds() sigue trayendo el rectángulo restaurado.
+ * @param {Electron.BrowserWindow} host
+ * @returns {{ w: number, h: number }}
+ */
+function layoutContentSize(host) {
+  let w = 0;
+  let h = 0;
   try {
-    tab.view.setBounds({
-      x: 0,
-      y,
-      width: Math.max(0, w),
-      height: Math.max(0, h - y),
-    });
+    const size = host.getContentSize();
+    w = size[0];
+    h = size[1];
+  } catch {
+    w = 0;
+    h = 0;
+  }
+  if (w >= 2 && h >= 2) return { w, h };
+  try {
+    const b = host.getBounds();
+    w = b.width;
+    h = b.height;
+  } catch {
+    w = 0;
+    h = 0;
+  }
+  if (w >= 2 && h >= 2) return { w, h };
+  return { w: 0, h: 0 };
+}
+
+function placeActiveTabView(host, tab, top) {
+  const size = layoutContentSize(host);
+  if (size.w < 2 || size.h < 2) return;
+  const y = Math.max(0, Math.round(top));
+  const width = size.w;
+  const height = Math.max(0, size.h - y);
+  if (height < 2) return;
+  try {
+    tab.view.setBounds({ x: 0, y, width, height });
   } catch {
     /* noop */
   }
@@ -555,8 +574,14 @@ function detachTabView(host, tab) {
  */
 function kickTabViewResize(host, tab) {
   if (!host || host.isDestroyed() || !tab || !tab.view) return;
-  const [w, h] = host.getContentSize();
+  const size = layoutContentSize(host);
+  if (size.w < 2 || size.h < 2) return;
+  const w = size.w;
+  const h = size.h;
   const top = chromeHeightFor(host);
+  // #region agent log
+  try { global.__dbg17201a && global.__dbg17201a('E', 'detached-web-frame.js:kickTabViewResize', 'kick resize 1px', { id: host.id, isMain: !!tab.isMain, w, h, top, caller: String(new Error().stack || '').split('\n').slice(2, 4).map((l) => l.trim().replace(/\(.*[\\/]/, '(')).join(' < ') }); } catch (e) {}
+  // #endregion
   try {
     tab.view.setBounds({ x: 0, y: top, width: Math.max(0, w - 1), height: Math.max(0, h - top) });
     tab.view.setBounds({ x: 0, y: top, width: w, height: Math.max(0, h - top) });
@@ -565,11 +590,35 @@ function kickTabViewResize(host, tab) {
   }
 }
 
+/** La vista en 0×0 deja la ventana negra aunque la página siga viva. */
+function relayoutIfViewCollapsed(host) {
+  if (!host || host.isDestroyed() || host.__usualDeskEmbeddedDesktop) return;
+  try {
+    if (host.isMinimized()) return;
+  } catch {
+    return;
+  }
+  const state = tabStateOf(host);
+  const tab = state && state.tabs.get(state.activeId);
+  if (!tab || !tab.view) return;
+  let bounds = null;
+  try {
+    bounds = tab.view.getBounds();
+  } catch {
+    return;
+  }
+  // #region agent log
+  fetch('http://127.0.0.1:7829/ingest/7f36440f-6e30-4c05-83b0-0a8588df02f2',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'86c515'},body:JSON.stringify({sessionId:'86c515',runId:'post-fix',hypothesisId:'D',location:'main/detached-web-frame.js:617',message:'medida de la vista activa',data:{bounds:bounds?{w:bounds.width,h:bounds.height}:null,colapsada:!(bounds&&bounds.width>=2&&bounds.height>=2)},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
+  if (bounds && bounds.width >= 2 && bounds.height >= 2) return;
+  layoutActiveTabView(host);
+}
+
 /** Solo la pestaña activa queda attachada a la ventana (mismo patrón que loose-nav). */
 function attachActiveTabViewOnly(host) {
   const state = tabStateOf(host);
   if (!state) return;
-  if (host && (host.__usualDeskEmbeddedDesktop || host.__usualDeskHibernated)) {
+  if (host && host.__usualDeskEmbeddedDesktop) {
     for (const tab of state.tabs.values()) detachTabView(host, tab);
     return;
   }
@@ -1021,63 +1070,6 @@ function wakeHostTab(host, tab) {
 }
 
 /**
- * Destruye el proceso de una sub-pestaña que no se está viendo.
- * La pestaña queda en la barra y se vuelve a cargar al elegirla.
- * @param {Electron.BrowserWindow} host
- * @param {DetachedTab} tab
- * @returns {boolean}
- */
-function sleepHostTab(host, tab) {
-  if (!host || !tab || tab.sleeping || tab.adopted || tab.isMain || !tab.view) return false;
-  const wc = tab.view.webContents;
-  try {
-    if (!wc || wc.isDestroyed()) {
-      tab.view = null;
-      tab.sleeping = true;
-      tab.loading = false;
-      return true;
-    }
-    if (wc.isCurrentlyAudible()) return false;
-    const current = wc.getURL();
-    if (current) tab.url = current;
-  } catch {
-    return false;
-  }
-  detachTabView(host, tab);
-  tab.sleeping = true;
-  tab.loading = false;
-  try {
-    wc.destroy();
-  } catch {
-    /* el proceso ya se estaba yendo */
-  }
-  tab.view = null;
-  return true;
-}
-
-/**
- * @param {Electron.BrowserWindow} host
- * @param {number} idleMs
- * @returns {number}
- */
-function sleepIdleHostTabs(host, idleMs) {
-  const state = tabStateOf(host);
-  if (!state || !host || host.isDestroyed() || host.__usualDeskHibernated || host.__usualDeskHibernating) {
-    return 0;
-  }
-  const now = Date.now();
-  let count = 0;
-  for (const tab of state.tabs.values()) {
-    if (!tab || tab.id === state.activeId || tab.isMain || tab.adopted || tab.sleeping || !tab.view) continue;
-    const last = Number(tab.lastActiveAt) || 0;
-    if (now - last < idleMs) continue;
-    if (sleepHostTab(host, tab)) count += 1;
-  }
-  if (count) broadcastTabsToHost(host);
-  return count;
-}
-
-/**
  * @param {Electron.BrowserWindow} host
  * @param {string} tabId
  */
@@ -1354,6 +1346,10 @@ function createMainPageView(host, shortcut, mapKey) {
 
   const wc = view.webContents;
   host.__usualDeskHostedWebContents = wc;
+  // #region agent log
+  host.__usualDeskDebugPageBornAt = Date.now();
+  fetch('http://127.0.0.1:7829/ingest/7f36440f-6e30-4c05-83b0-0a8588df02f2',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'86c515'},body:JSON.stringify({sessionId:'86c515',runId:'post-fix',hypothesisId:'A',location:'main/detached-web-frame.js:1343',message:'pagina principal creada',data:{mapKey:String(mapKey||''),url:String(shortcut&&shortcut.url||'')},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
 
   const prev = state.tabs.get(state.mainId);
   /** @type {DetachedTab} */
@@ -1405,64 +1401,9 @@ function createMainPageView(host, shortcut, mapKey) {
     /* el login sigue mostrándose si el aviso de usuario no se pudo enganchar */
   }
 
-  wc.on('focus', () => {
-    host.__usualDeskLastActiveAt = Date.now();
-  });
   return tab;
 }
 
-/**
- * Libera el proceso de la página principal y deja una captura en su lugar.
- * La ventana sigue abierta (dock, Alt+Tab) y la página vuelve a cargarse al enfocarla.
- * @param {Electron.BrowserWindow} host
- * @returns {Promise<boolean>}
- */
-async function hibernateHost(host) {
-  const state = tabStateOf(host);
-  if (!state || host.__usualDeskHibernated || host.__usualDeskHibernating) return false;
-  const tab = state.tabs.get(state.mainId);
-  const wc = tab && tab.view ? tab.view.webContents : null;
-  if (!wc || wc.isDestroyed()) return false;
-
-  host.__usualDeskHibernating = true;
-  let snapshot = '';
-  try {
-    const image = await wc.capturePage();
-    if (!image.isEmpty()) snapshot = `data:image/jpeg;base64,${image.toJPEG(70).toString('base64')}`;
-  } catch {
-    /* sin captura queda el aviso sobre el fondo */
-  }
-  host.__usualDeskHibernating = false;
-
-  // El usuario pudo volver a la ventana mientras se tomaba la captura.
-  if (host.isDestroyed() || wc.isDestroyed() || host.isFocused() || countLiveTabs(state) > 1) return false;
-
-  let url = '';
-  try {
-    url = wc.getURL();
-  } catch {
-    url = '';
-  }
-  host.__usualDeskHibernated = { url: url || tab.url || '' };
-  detachTabView(host, tab);
-  try {
-    wc.destroy();
-  } catch {
-    /* noop */
-  }
-  try {
-    host.webContents.send('detached-hibernated', { snapshot });
-  } catch {
-    /* noop */
-  }
-  return true;
-}
-
-/**
- * Vuelve a crear la página hibernada en la misma dirección donde estaba.
- * @param {Electron.BrowserWindow} host
- * @returns {boolean}
- */
 /**
  * Ocupa el área de trabajo sin maximizar. Una ventana transparente maximizada
  * en Windows se rellena de negro.
@@ -1555,41 +1496,27 @@ function presentHostWhenPageReady(host, wc) {
     const state = tabStateOf(host);
     const tab = state && state.tabs.get(state.activeId);
     attachActiveTabViewOnly(host);
-    if (tab) kickTabViewResize(host, tab);
-    // Throttle solo con la ventana ya visible. Si se prende mientras sigue
-    // oculta, Chromium frena la carga y el canvas se queda vacío.
-    const armThrottle = () => {
-      try {
-        if (wc && !wc.isDestroyed()) wc.setBackgroundThrottling(true);
-      } catch {
-        /* noop */
-      }
-    };
-    if (host.isVisible()) armThrottle();
-    else host.once('show', armThrottle);
+    // La principal ya nace con el tamaño final. Un resize de 1px hace que
+    // WhatsApp mueva todo el contenido y lo devuelva.
+    if (tab && !tab.isMain) kickTabViewResize(host, tab);
+    // El throttle lo prende watchSplashBoot cuando la página ya arrancó. Acá
+    // todavía está arrancando: frenarla ahora la deja en el cascarón vacío.
     hidePageOpenLoader(host);
     try {
       host.setOpacity(1);
     } catch {
       /* noop */
     }
-    // Segundo empujón: el primero a veces cae antes de que el view esté en el compositor.
     // El plate blanco va después: si se pone al enganchar, tapa la página que todavía no pintó.
-    setTimeout(() => {
-      if (!host || host.isDestroyed() || !tab) return;
-      kickTabViewResize(host, tab);
-    }, 48);
   };
-  const onReady = () => {
-    if (wc && !wc.isDestroyed() && pageUrlIsReal(wc)) present(false);
-  };
+  const onReady = () => present(false);
   const onLoaded = () => {
     if (!wc || wc.isDestroyed() || !pageUrlIsReal(wc)) return;
     const already = presented;
     present(false);
     const state = tabStateOf(host);
     const tab = state && state.tabs.get(state.activeId);
-    if (already && tab) kickTabViewResize(host, tab);
+    if (already && tab && !tab.isMain) kickTabViewResize(host, tab);
     // El blanco del plate va tarde: si entra junto con el enganche, se ve el canvas vacío.
     setTimeout(paintPlate, 400);
   };
@@ -1620,8 +1547,8 @@ function presentHostWhenPageReady(host, wc) {
 
 /**
  * Otra app tapó la ventana. El HWND sigue, pero el bitmap transparente y el
- * BrowserView pueden quedar vacíos: no hay barra y no hay página hasta
- * cerrar y abrir. Un resize de 1px obliga a Windows a recomponer.
+ * BrowserView pueden quedar vacíos. Se invalida y se pide un frame nuevo
+ * sin cambiar el tamaño: un resize de 1px hace saltar el contenido.
  * @param {Electron.BrowserWindow} host
  */
 function refreshLayeredSurface(host) {
@@ -1631,50 +1558,43 @@ function refreshLayeredSurface(host) {
   } catch {
     return;
   }
-  // isMaximized() da true con solo ocupar el área de trabajo: no es un zoom
-  // real de Windows. En ese estado el atajo de opacidad no recomponía el
-  // BrowserView y quedaba el lienzo del marco.
-  try {
-    const win32 = require('./win32-window');
-    win32.unmaximize(win32.hwndFromBrowserWindow(host));
-  } catch {
-    /* sin user32 igual se mueve un pixel */
-  }
-  let bounds = null;
-  try {
-    bounds = host.getBounds();
-  } catch {
-    bounds = null;
-  }
-  if (!bounds || bounds.width < 2 || bounds.height < 2) return;
-  try {
-    host.setBounds({
-      x: bounds.x,
-      y: bounds.y,
-      width: bounds.width,
-      height: bounds.height + 1,
-    });
-  } catch {
-    return;
-  }
-  setTimeout(() => {
-    if (host.isDestroyed()) return;
+  relayoutIfViewCollapsed(host);
+  const state = tabStateOf(host);
+  const tab = state && state.tabs.get(state.activeId);
+  if (tab && tab.view) {
+    // Volver a subir una vista que ya está arriba la re-engancha: Chromium tira
+    // el frame y una página quieta (WhatsApp) no vuelve a pintar, queda la placa blanca.
+    let onTop = false;
     try {
-      if (!host.isMinimized()) host.setBounds(bounds);
+      const views = typeof host.getBrowserViews === 'function' ? host.getBrowserViews() : [];
+      onTop = views.length > 0 && views[views.length - 1] === tab.view;
+      // #region agent log
+      try { global.__dbg17201a && global.__dbg17201a('E', 'detached-web-frame.js:refreshLayeredSurface', 'refresh superficie', { id: host.id, onTop, isMain: !!tab.isMain, nViews: views.length, reengancha: !!(tab.isMain && !onTop) }); } catch (e) {}
+      // #endregion
+      if (tab.isMain && !onTop && typeof host.setTopBrowserView === 'function') host.setTopBrowserView(tab.view);
     } catch {
-      /* el usuario pudo haber movido la ventana */
+      /* la vista sigue enganchada */
     }
-    const state = tabStateOf(host);
-    const tab = state && state.tabs.get(state.activeId);
-    if (tab && tab.view) {
-      try {
-        if (tab.isMain && typeof host.setTopBrowserView === 'function') host.setTopBrowserView(tab.view);
-      } catch {
-        /* la vista sigue enganchada */
-      }
-      kickTabViewResize(host, tab);
+    try {
+      const page = tab.view.webContents;
+      if (page && !page.isDestroyed() && typeof page.invalidate === 'function') page.invalidate();
+    } catch {
+      /* el redraw de abajo pide el frame igual */
     }
-  }, 40);
+  }
+  try {
+    if (typeof host.webContents.invalidate === 'function') host.webContents.invalidate();
+  } catch {
+    /* noop */
+  }
+  if (process.platform === 'win32') {
+    try {
+      const win32 = require('./win32-window');
+      win32.redrawWindow(win32.hwndFromBrowserWindow(host));
+    } catch {
+      /* sin user32 el foco igual vuelve a pedir un frame */
+    }
+  }
 }
 
 /** Al volver a una pestaña ya abierta: la página está cargada, pero Windows no la compone. */
@@ -1687,7 +1607,7 @@ function nudgeDetachedHost(host) {
  * @param {Electron.BrowserWindow} host
  */
 function repaintActivePage(host) {
-  if (!host || host.isDestroyed() || host.__usualDeskEmbeddedDesktop || host.__usualDeskHibernated) return;
+  if (!host || host.isDestroyed() || host.__usualDeskEmbeddedDesktop) return;
   try {
     if (!host.isVisible() || host.isMinimized()) return;
   } catch {
@@ -1701,7 +1621,7 @@ function repaintActivePage(host) {
   try {
     if (typeof wc.invalidate === 'function') wc.invalidate();
   } catch {
-    /* el resize de abajo pide el frame igual */
+    /* el redraw de la ventana pide el frame igual */
   }
   try {
     wc.setBackgroundThrottling(false);
@@ -1709,7 +1629,7 @@ function repaintActivePage(host) {
   } catch {
     /* noop */
   }
-  kickTabViewResize(host, tab);
+  if (!tab.isMain) kickTabViewResize(host, tab);
 }
 
 /**
@@ -1722,6 +1642,7 @@ function repaintDetachedHost(host) {
   } catch {
     return;
   }
+  relayoutIfViewCollapsed(host);
   try {
     require('./logger').log(
       `Repintando ventana al volver de otra app (${host.__usualDeskDetachedOwnMapKey || 'embed'})`,
@@ -1875,6 +1796,81 @@ function repaintHostsAfterOcclusion() {
   }
 }
 
+/** Cada cuánto se mira si la página ya arrancó, y hasta cuándo se la espera. */
+const BOOT_POLL_MS = 2500;
+const BOOT_RELOAD_AFTER_MS = 6500;
+const BOOT_GIVE_UP_MS = 45000;
+
+/** Pocos nodos y casi sin texto: el documento existe pero la aplicación no arrancó. */
+function pageBooted(dom) {
+  return !!dom && (dom.text > 150 || dom.kids > 90);
+}
+
+/**
+ * Acompaña el arranque de la página, que en WhatsApp tarda decenas de segundos
+ * después del did-finish-load.
+ *
+ * Mientras no arrancó, el throttle se queda apagado: si se prende con la
+ * ventana oculta, Chromium congela los timers del arranque y la página se
+ * queda en el cascarón de carga. Ese cascarón no avanza solo; cerrar y volver
+ * a abrir lo resuelve, y una sola recarga hace lo mismo.
+ * @param {Electron.BrowserWindow} host
+ * @param {Electron.WebContents} wc
+ */
+function watchSplashBoot(host, wc) {
+  if (!wc || wc.__usualDeskSplashWatch) return;
+  wc.__usualDeskSplashWatch = true;
+  let since = Date.now();
+  const armThrottle = () => {
+    try {
+      if (wc && !wc.isDestroyed()) wc.setBackgroundThrottling(true);
+    } catch {
+      /* noop */
+    }
+  };
+  const again = () => {
+    if (Date.now() - since < BOOT_GIVE_UP_MS) setTimeout(check, BOOT_POLL_MS);
+    else armThrottle();
+  };
+  const check = () => {
+    if (!host || host.isDestroyed() || !wc || wc.isDestroyed()) return;
+    let pageHost = '';
+    try {
+      const url = wc.getURL();
+      pageHost = url && url !== 'about:blank' ? new URL(url).hostname : '';
+    } catch {
+      pageHost = '';
+    }
+    if (!pageHost) {
+      again();
+      return;
+    }
+    wc
+      .executeJavaScript(
+        `({kids:document.body?document.body.childElementCount:-1,text:document.body&&document.body.innerText?document.body.innerText.trim().length:0,sw:!!(navigator.serviceWorker&&navigator.serviceWorker.controller)})`,
+        true,
+      )
+      .then((dom) => {
+        const waited = Date.now() - since;
+        if (pageBooted(dom)) {
+          armThrottle();
+          return;
+        }
+        if (waited >= BOOT_RELOAD_AFTER_MS && !wc.__usualDeskSplashReload) {
+          wc.__usualDeskSplashReload = true;
+          // La recarga empieza de nuevo: se le da el mismo plazo que a la primera.
+          since = Date.now();
+          wc.reload();
+        }
+        again();
+      })
+      .catch(() => {
+        again();
+      });
+  };
+  setTimeout(check, BOOT_POLL_MS);
+}
+
 /** La ventana nace con show:false. Se muestra con el loader; la página entra después. */
 function revealDetachedHost(host) {
   if (!host || host.isDestroyed() || host.__usualDeskRevealShown) return;
@@ -1894,37 +1890,6 @@ function revealDetachedHost(host) {
   } catch {
     /* noop */
   }
-}
-
-function wakeHost(host) {
-  if (!host || host.isDestroyed()) return false;
-  const sleeping = host.__usualDeskHibernated;
-  if (!sleeping) return false;
-  host.__usualDeskHibernated = null;
-
-  const mapKey = host.__usualDeskDetachedOwnMapKey;
-  const stored = host.__usualDeskShortcut || {};
-  const shortcut =
-    loadShortcuts().find((s) => s && String(s.id) === String(stored.id)) || stored;
-  const { audioMuted } = require('./open-shortcut').desiredWebMuteState(shortcut, mapKey);
-
-  const tab = createMainPageView(host, shortcut, mapKey);
-  const wc = tab.view.webContents;
-  wc.setAudioMuted(audioMuted);
-  wc.once('did-finish-load', () => {
-    if (!wc.isDestroyed()) wc.setAudioMuted(audioMuted);
-  });
-
-  try {
-    host.webContents.send('detached-hibernated', null);
-  } catch {
-    /* noop */
-  }
-  attachActiveTabViewOnly(host);
-  broadcastTabsToHost(host);
-  sendHostNav(host);
-  loadWebContentsUrl(wc, sleeping.url || shortcut.url || 'about:blank').catch(() => {});
-  return true;
 }
 
 /**
@@ -1983,8 +1948,6 @@ async function createDetachedWebHostWindow(shortcut, mapKey, partition) {
   }
 
   host.__usualDeskShortcut = shortcut;
-  host.__usualDeskLastActiveAt = Date.now();
-  if (isWhatsAppWeb(shortcut.url)) host.__usualDeskPageNotifies = true;
 
   /** @type {DetachedTabState} */
   const tabState = {
@@ -1997,6 +1960,7 @@ async function createDetachedWebHostWindow(shortcut, mapKey, partition) {
   host.__usualDeskTabState = tabState;
   const mainTab = createMainPageView(host, shortcut, mapKey);
   const wc = mainTab.view.webContents;
+  watchSplashBoot(host, wc);
   try {
     // Negro del canvas, no blanco: el blanco vacío es el "se quedó en blanco".
     // El plate blanco entra recién cuando la página ya se enganchó.
@@ -2014,16 +1978,6 @@ async function createDetachedWebHostWindow(shortcut, mapKey, partition) {
 
   const onResize = () => layoutActiveTabView(host);
   host.on('resize', onResize);
-
-  const onUse = () => {
-    host.__usualDeskLastActiveAt = Date.now();
-    wakeHost(host);
-  };
-  host.on('focus', onUse);
-  host.on('blur', () => {
-    host.__usualDeskLastActiveAt = Date.now();
-  });
-  host.on('restore', onUse);
 
   host.on('close', () => {
     destroyAllHostTabs(host);
@@ -2151,9 +2105,6 @@ module.exports = {
   setStripDropInset,
   findForegroundChromeHost,
   setEmbeddedDesktopCover,
-  hibernateHost,
-  wakeHost,
-  sleepIdleHostTabs,
   armSurfaceRepaint,
   repaintHostsAfterOcclusion,
   nudgeDetachedHost,

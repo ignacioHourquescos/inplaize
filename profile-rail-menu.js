@@ -48,9 +48,12 @@
 
   function defaultShownKeys(list) {
     const max = shownCap();
+    // El riel muestra siempre los primeros `max` por orden, igual en todas las
+    // ventanas. Antes se metía acá la cuenta ACTIVA pisando el último slot, y
+    // como cada app tiene su propia cuenta activa el riel mostraba un perfil
+    // distinto en cada una (incógnito en una, Renova en otra). La activa igual
+    // se resalta si está a la vista y siempre queda en el menú de ⋮.
     const visible = list.slice(0, Math.min(max, list.length));
-    const activeAt = list.findIndex((item) => item && item.active);
-    if (activeAt >= max && list.length > max) visible[max - 1] = list[activeAt];
     return visible.map(itemKey).filter(Boolean);
   }
 

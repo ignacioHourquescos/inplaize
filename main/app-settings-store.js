@@ -28,11 +28,6 @@ const DEFAULTS = {
   hotkeyCoachAwaitingHide: false,
   /** El popup de gestos ya se mostró (o el usuario lo cerró). */
   gestureCoachShown: false,
-  /**
-   * Minutos sin usar una ventana web antes de descargar su página para liberar memoria
-   * (vuelve a cargarse al enfocarla). 0 = nunca.
-   */
-  webIdleHibernateMinutes: 15,
   /** Estadísticas de uso anónimas (Aptabase). El usuario puede apagarlas en Configuración. */
   analyticsEnabled: true,
   /** Cómo se escribe el resultado de un renglón que empieza con "=". */
@@ -70,6 +65,7 @@ function normalize(raw) {
   }
   delete merged.webHostMode;
   delete merged.dockPosition;
+  delete merged.webIdleHibernateMinutes;
   if (typeof merged.onboardingCompleted !== 'boolean') {
     merged.onboardingCompleted = DEFAULTS.onboardingCompleted;
   }
@@ -82,13 +78,6 @@ function normalize(raw) {
   }
   if (typeof merged.gestureCoachShown !== 'boolean') {
     merged.gestureCoachShown = DEFAULTS.gestureCoachShown;
-  }
-  const idleMinutes = Number(merged.webIdleHibernateMinutes);
-  merged.webIdleHibernateMinutes = Number.isFinite(idleMinutes) && idleMinutes > 0
-    ? Math.min(24 * 60, Math.floor(idleMinutes))
-    : 0;
-  if (merged.webIdleHibernateMinutes > 0 && merged.webIdleHibernateMinutes < 5) {
-    merged.webIdleHibernateMinutes = 5;
   }
   if (typeof merged.analyticsEnabled !== 'boolean') {
     merged.analyticsEnabled = DEFAULTS.analyticsEnabled;

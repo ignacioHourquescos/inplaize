@@ -19,14 +19,15 @@
  *   0  Bienvenida: el monitor muestra el logo. Arriba va la pregunta y,
  *      debajo del monitor, la frase de navegación. Ya no es parte del tour:
  *      la bienvenida la da el instalador (installer/ui) y la app arranca en
- *      el paso 1. Solo se ve pidiéndola con `step: 'welcome'`.
- *   1  Personalizar: abajo, las apps. Al marcarlas se suman a la barra del
- *      monitor y, al seguir, se crean los accesos.
- *   2  Atajo: debajo del título, las teclas del atajo (se prenden al
+ *      el primer paso. Solo se ve pidiéndola con `step: 'welcome'`.
+ *   1  Atajo: debajo del título, las teclas del atajo (se prenden al
  *      apretarlas). Debajo de la computadora, el teclado sin marco. Cada
  *      apretada muestra o esconde inplaize. El pie pide las tres veces y
  *      las manitos cuentan ahí.
- *   3  Importar sesiones de Chrome.
+ *   2  Importar sesiones de Chrome.
+ *   3  Elegir cuenta: orienta al usuario hacia el riel de perfiles (arriba a
+ *      la izquierda) para que entre con un perfil en vez de quedar en la nada.
+ *      No se pre-fijan accesos: el usuario los crea arrastrando pestañas.
  *
  * Cerrar una ventana (click izquierdo mantenido) y Modo Foco (click
  * derecho, silencia el resto) no van en este tour. Salen después, en un
@@ -111,25 +112,6 @@
       primaryLabel: 'Empezar',
     },
     {
-      id: 'personalize',
-      kind: 'modal',
-      title: 'Armá tu espacio',
-      stepperLabel: 'Setup inicial',
-      body: 'Elegí al menos dos apps que usás.',
-      bodyUnderline: 'al menos dos apps',
-      primaryLabel: 'Siguiente',
-      apps: [
-        { id: 'gmail', name: 'Gmail', icon: 'assets/icons/gmail.png', url: 'https://mail.google.com' },
-        { id: 'whatsapp', name: 'WhatsApp', icon: 'assets/icons/whatsapp.png', url: 'https://web.whatsapp.com' },
-        { id: 'drive', name: 'Drive', icon: 'assets/icons/dirve.png', url: 'https://drive.google.com' },
-        { id: 'calendar', name: 'Calendar', icon: 'assets/icons/calendar.png', url: 'https://calendar.google.com' },
-        { id: 'linkedin', name: 'LinkedIn', icon: 'assets/icons/linkedin.png', url: 'https://linkedin.com' },
-        { id: 'chatgpt', name: 'ChatGPT', icon: 'assets/icons/gpt.png', url: 'https://chat.openai.com' },
-        { id: 'youtube', name: 'YouTube', icon: 'assets/icons/youtube.png', url: 'https://youtube.com' },
-        { id: 'notion', name: 'Notion', icon: 'assets/icons/notion.png', url: 'https://notion.so' },
-      ],
-    },
-    {
       id: 'hotkey',
       /** El teclado y la computadora, juntos: cada apretada muestra o esconde inplaize. */
       kind: 'modal',
@@ -146,15 +128,29 @@
       stepperLabel: 'Importar del navegador',
       body:
         'Retomá donde lo dejaste: traé tu historial, marcadores, contraseñas y sesiones iniciadas desde Chrome, Edge u otro navegador.',
-      primaryLabel: 'Terminar',
+      primaryLabel: 'Siguiente',
+    },
+    {
+      // Cierre del tour: en vez de dejar al usuario frente a un panel vacío,
+      // lo orientamos hacia el riel de perfiles (arriba a la izquierda) para
+      // que entre con una cuenta. No se fija ningún acceso automáticamente.
+      id: 'pick-profile',
+      kind: 'modal',
+      title: 'Elegí tu cuenta para empezar',
+      stepperLabel: 'Tu cuenta',
+      body:
+        'Tus perfiles de Chrome quedaron arriba a la izquierda. Tocá uno para abrir el navegador con esa sesión; '
+        + 'después arrastrá cualquier pestaña a la barra para dejarla fija.',
+      primaryLabel: 'Empezar a navegar',
     },
   ];
 
   /**
-   * Donde arranca el tour. La bienvenida ya la dio el instalador, así que la
-   * app empieza en "Armá tu espacio" y desde ahí no se puede volver atrás.
+   * Donde arranca el tour. La bienvenida ya la dio el instalador y el paso de
+   * pre-elegir apps se quitó (ya no se fijan accesos solos), así que la app
+   * empieza en el atajo y desde ahí no se puede volver atrás.
    */
-  const FIRST_STEP = STEPS.findIndex((s) => s.id === 'personalize');
+  const FIRST_STEP = STEPS.findIndex((s) => s.id === 'hotkey');
 
   function isActive() {
     return state.active;
@@ -2257,49 +2253,7 @@
       return;
     }
 
-    // Paso "personalize": crear shortcuts para las apps seleccionadas
-    if (step && step.id === 'personalize' && personalizeReadyToAdvance() && !state.preview) {
-      // Mostrar mensaje de éxito antes de avanzar
-      showSuccessMessage(state.selectedApps.size);
-      createShortcutsForSelectedApps(step.apps);
-      // Pequeño delay para que el usuario vea el mensaje de éxito
-      setTimeout(() => {
-        advanceToNextStep();
-      }, 800);
-      return;
-    }
-
     advanceToNextStep();
-  }
-
-  function showSuccessMessage(count) {
-    const bubble = state.bubbleEl;
-    if (!bubble) return;
-    const footer = bubble.querySelector('.onboarding-bubble-footer');
-    if (!footer) return;
-    const existing = bubble.querySelector('.onboarding-success-message');
-    if (existing) existing.remove();
-    const msg = document.createElement('div');
-    msg.className = 'onboarding-success-message';
-    msg.textContent = `¡Listo! ${count} ${count === 1 ? 'app agregada' : 'apps agregadas'}.`;
-    bubble.insertBefore(msg, footer);
-  }
-
-  async function createShortcutsForSelectedApps(apps) {
-    if (!window.usualDesk || typeof window.usualDesk.addShortcut !== 'function') return;
-    const selectedAppsList = apps.filter((app) => state.selectedApps.has(app.id));
-    for (const app of selectedAppsList) {
-      try {
-        await window.usualDesk.addShortcut({
-          type: 'web',
-          name: app.name,
-          url: app.url,
-          icon: app.icon || '',
-        });
-      } catch (error) {
-        console.error(`Error creating shortcut for ${app.name}:`, error);
-      }
-    }
   }
 
   function advanceToNextStep() {

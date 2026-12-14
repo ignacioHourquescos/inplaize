@@ -25,6 +25,8 @@ const POINT = koffi.struct('POINT', {
 const EnumWindowsProc = koffi.proto('int __stdcall EnumWindowsProc(intptr hwnd, intptr lParam)');
 
 const EnumWindows = user32.func('int __stdcall EnumWindows(EnumWindowsProc *cb, intptr lParam)');
+const EnumChildWindows = user32.func('int __stdcall EnumChildWindows(intptr hwnd, EnumWindowsProc *cb, intptr lParam)');
+const GetForegroundWindow = user32.func('intptr __stdcall GetForegroundWindow()');
 const IsWindow = user32.func('int __stdcall IsWindow(intptr hwnd)');
 const IsWindowVisible = user32.func('int __stdcall IsWindowVisible(intptr hwnd)');
 const IsIconic = user32.func('int __stdcall IsIconic(intptr hwnd)');
@@ -239,6 +241,40 @@ function childRect(parent, child) {
 /**
  * @returns {Array<{ hwnd: bigint, pid: number, title: string, className: string, image: string, width: number, height: number, owner: bigint }>}
  */
+function foregroundHwnd() {
+  try {
+    return asHwnd(GetForegroundWindow());
+  } catch {
+    return 0n;
+  }
+}
+
+/** Hijos nativos del HWND. Si el de la página mide 0, en pantalla no se ve nada. */
+function listChildWindows(parent) {
+  const rows = [];
+  if (!parent || !isAlive(parent)) return rows;
+  try {
+    EnumChildWindows(parent, (raw) => {
+      try {
+        const hwnd = asHwnd(raw);
+        const rect = windowRect(hwnd);
+        rows.push({
+          cls: readWide(hwnd, GetClassNameW).slice(0, 32),
+          vis: !!IsWindowVisible(hwnd),
+          w: rect ? rect.right - rect.left : 0,
+          h: rect ? rect.bottom - rect.top : 0,
+        });
+      } catch {
+        /* una hija que muere a mitad de la enumeración no importa */
+      }
+      return 1;
+    }, 0);
+  } catch {
+    /* sin hijas */
+  }
+  return rows.slice(0, 8);
+}
+
 function listTopLevelWindows() {
   /** @type {Array<{ hwnd: bigint, pid: number, title: string, className: string, image: string, width: number, height: number, owner: bigint }>} */
   const rows = [];
@@ -581,6 +617,8 @@ module.exports = {
   clientSize,
   childRect,
   listTopLevelWindows,
+  listChildWindows,
+  foregroundHwnd,
   captureWindowChrome,
   attachChild,
   attachOwned,

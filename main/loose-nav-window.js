@@ -277,6 +277,9 @@ function broadcastState() {
 function detachAllFromDock() {
   const dock = getDockWindow();
   if (!dock) return;
+  // #region agent log
+  fetch('http://127.0.0.1:7829/ingest/7f36440f-6e30-4c05-83b0-0a8588df02f2',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'17201a'},body:JSON.stringify({sessionId:'17201a',runId:'post-fix',hypothesisId:'C',location:'loose-nav-window.js:detachAllFromDock',message:'detach all',data:{caller:String(new Error().stack||'').split('\n').slice(2,4).map((l)=>l.trim().replace(/\(.*[\\/]/,'(')).join(' < ')},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
   for (const tab of tabs.values()) {
     if (!tab.view) continue;
     try {
@@ -294,6 +297,17 @@ function layoutActiveView() {
   if (!tab || !tab.view) return;
   const { x, y, width, height } = viewportBounds;
   if (width <= 0 || height <= 0) return;
+  // #region agent log
+  try {
+    fetch('http://127.0.0.1:7829/ingest/7f36440f-6e30-4c05-83b0-0a8588df02f2',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'17201a'},body:JSON.stringify({sessionId:'17201a',runId:'run2',hypothesisId:'A,B',location:'loose-nav-window.js:layoutActiveView',message:'setBounds view',data:{vp:viewportBounds,dock:dock.getBounds(),content:dock.getContentSize(),tabId:tab.id,partition:tab.partition},timestamp:Date.now()})}).catch(()=>{});
+    if (!dock.__dbg17201a) {
+      dock.__dbg17201a = true;
+      const rep = (ev) => { try { fetch('http://127.0.0.1:7829/ingest/7f36440f-6e30-4c05-83b0-0a8588df02f2',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'17201a'},body:JSON.stringify({sessionId:'17201a',runId:'run2',hypothesisId:'B',location:'loose-nav-window.js:dock-'+ev,message:'dock '+ev,data:{dock:dock.getBounds(),content:dock.getContentSize(),vp:viewportBounds,active:modeActive,view:(()=>{const t=activeTabId&&tabs.get(activeTabId);try{return t&&t.view?t.view.getBounds():null;}catch(e){return null;}})()},timestamp:Date.now()})}).catch(()=>{}); } catch (e) {} };
+      dock.on('resize', () => rep('resize'));
+      dock.on('move', () => rep('move'));
+    }
+  } catch (e) {}
+  // #endregion
   try {
     tab.view.setBounds({
       x: Math.max(0, Math.round(x)),
@@ -342,47 +356,38 @@ async function coverActivePage(cover) {
 function attachActiveViewOnly() {
   const dock = getDockWindow();
   if (!dock) return;
-  detachAllFromDock();
-  if (urlPromptOpen || !modeActive || !activeTabId) return;
-  const tab = tabs.get(activeTabId);
-  if (!tab) return;
-  if (tab.sleeping || !tab.view) wakeTab(tab);
-  try {
-    dock.addBrowserView(tab.view);
-  } catch {
+  const tab = !urlPromptOpen && modeActive && activeTabId ? tabs.get(activeTabId) : null;
+  if (!tab) {
+    detachAllFromDock();
     return;
   }
-  layoutActiveView();
-}
-
-function tabInUse(tab) {
-  return modeActive && tab.id === activeTabId;
-}
-
-/**
- * Libera el proceso de una pestaña que no se ve; se recrea al volver a mostrarla.
- * @param {LooseTab} tab
- */
-function sleepTab(tab) {
-  const dock = getDockWindow();
-  if (dock && tab.view) {
+  if (tab.sleeping || !tab.view) wakeTab(tab);
+  for (const other of tabs.values()) {
+    if (other === tab || !other.view) continue;
     try {
-      dock.removeBrowserView(tab.view);
+      dock.removeBrowserView(other.view);
     } catch {
       /* noop */
     }
   }
-  const wc = tab.view && tab.view.webContents;
+  // Sacar y volver a poner la vista que ya se ve la apaga un cuadro: parpadeo.
+  let attached = false;
   try {
-    if (wc && !wc.isDestroyed()) {
-      tab.url = wc.getURL() || tab.url;
-      wc.destroy();
-    }
+    attached = dock.getBrowserViews().includes(tab.view);
   } catch {
-    /* noop */
+    attached = false;
   }
-  tab.sleeping = true;
-  tab.loading = false;
+  // #region agent log
+  fetch('http://127.0.0.1:7829/ingest/7f36440f-6e30-4c05-83b0-0a8588df02f2',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'17201a'},body:JSON.stringify({sessionId:'17201a',runId:'post-fix',hypothesisId:'C',location:'loose-nav-window.js:attachActiveViewOnly',message:'attach active',data:{tabId:tab.id,partition:tab.partition,yaEstabaPegada:attached,caller:String(new Error().stack||'').split('\n').slice(2,4).map((l)=>l.trim().replace(/\(.*[\\/]/,'(')).join(' < ')},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
+  if (!attached) {
+    try {
+      dock.addBrowserView(tab.view);
+    } catch {
+      return;
+    }
+  }
+  layoutActiveView();
 }
 
 /** @param {LooseTab} tab */
@@ -395,27 +400,6 @@ function wakeTab(tab) {
   tab.view.webContents.loadURL(tab.url || LOOSE_NAV_NEW_TAB_URL).catch(() => {
     tab.loading = false;
   });
-}
-
-/**
- * @param {number} idleMs
- * @returns {number} pestañas puestas en reposo
- */
-function sleepIdleTabs(idleMs) {
-  const now = Date.now();
-  let count = 0;
-  for (const tab of tabs.values()) {
-    if (tab.sleeping || tabInUse(tab) || now - tab.lastActiveAt < idleMs) continue;
-    const wc = tab.view && tab.view.webContents;
-    try {
-      if (!wc || wc.isDestroyed() || wc.isCurrentlyAudible()) continue;
-    } catch {
-      continue;
-    }
-    sleepTab(tab);
-    count += 1;
-  }
-  return count;
 }
 
 function destroyTabView(tabId) {
@@ -1575,8 +1559,7 @@ async function addProfile(payload) {
 
 /** @param {unknown} payload */
 async function useAccount(payload) {
-  const partition = await resolveAccountTarget(payload);
-  if (!partition) {
+  const partition = await resolveAccountTarget(payload);  if (!partition) {
     broadcastState();
     return false;
   }
@@ -1796,5 +1779,4 @@ module.exports = {
   registerLooseNavIpc,
   configureHooks,
   setUrlPromptOpen,
-  sleepIdleTabs,
 };

@@ -11,7 +11,6 @@
 const fs = require('fs');
 const path = require('path');
 const { app, session } = require('electron');
-const { askChoice } = require('./choice-prompt');
 const { loadShortcuts } = require('./shortcuts-store');
 const { partitionFromSessionId } = require('./session-partition');
 const { withScheme } = require('./load-web-url');
@@ -178,62 +177,6 @@ async function copyDomainCookies(fromPartition, toPartition, domain) {
 }
 
 /**
- * Gmail, Ads, YouTube y accounts.google.com comparten el mismo login.
- * @param {string} domain
- * @returns {boolean}
- */
-function isGoogleFamilyDomain(domain) {
-  const d = String(domain || '').toLowerCase();
-  if (!d) return false;
-  if (d === 'google.com' || d.endsWith('.google.com')) return true;
-  if (d === 'gmail.com' || d === 'googlemail.com' || d === 'youtube.com') return true;
-  if (d.startsWith('google.')) return true;
-  return false;
-}
-
-/**
- * Dominio cuyas cookies de login hay que mirar o copiar.
- * Para cualquier servicio de Google es `google.com` (SID, SAPISID, etc.).
- * @param {string} url
- * @returns {string}
- */
-function loginCookieDomain(url) {
-  const domain = baseDomainOf(url);
-  if (isGoogleFamilyDomain(domain)) return 'google.com';
-  return domain;
-}
-
-/**
- * Accesos que pueden prestar la sesión de esta URL de login.
- * En Google agrupa Gmail, Ads, YouTube y el resto de la familia.
- * @param {string} url
- * @returns {Array<{ partition: string, label: string }>}
- */
-function candidateSessionsForLogin(url) {
-  const domain = baseDomainOf(url);
-  if (!domain) return [];
-  if (!isGoogleFamilyDomain(domain)) return candidateSessionsForDomain(domain);
-
-  const seen = new Set();
-  const out = [];
-  let shortcuts = [];
-  try {
-    shortcuts = loadShortcuts();
-  } catch {
-    return [];
-  }
-  for (const s of shortcuts) {
-    if (!s || s.type !== 'web' || !s.url) continue;
-    if (!isGoogleFamilyDomain(baseDomainOf(s.url))) continue;
-    const partition = partitionFromSessionId(s.sessionId);
-    if (seen.has(partition)) continue;
-    seen.add(partition);
-    out.push({ partition, label: (s.name && String(s.name)) || partition });
-  }
-  return out;
-}
-
-/**
  * ¿Es una URL de login/OAuth? Estos popups deben quedarse en la partition del
  * opener (el flujo devuelve el resultado a la ventana que lo abrió); redirigirlos
  * a otra sesión rompe el proceso.
@@ -254,35 +197,6 @@ function isAuthUrl(url) {
   if ((host === 'github.com' || host === 'www.github.com') && p.startsWith('/login')) return true;
   if (host.endsWith('facebook.com') && (p.includes('/oauth') || p.includes('/dialog/'))) return true;
   return false;
-}
-
-/** Parámetros con los que un login dice a dónde volver una vez autenticado. */
-const CONTINUE_PARAMS = ['continue', 'followup', 'next', 'return_to', 'returnUrl', 'returnTo'];
-
-/**
- * A dónde mandar la pestaña después de prestarle la sesión. La URL de login
- * lleva tokens atados a las cookies que acabamos de reemplazar (en Google, el
- * `TL` que va con la cookie GAPS), así que recargarla cae en /CookieMismatch:
- * mejor ir derecho a la página que el login iba a abrir al terminar.
- * @param {string} authUrl
- * @returns {string} '' si no se sabe, y entonces recargar es lo correcto
- *   (consentimientos de OAuth y logins que no guardan estado en la URL)
- */
-function destinationAfterSessionCopy(authUrl) {
-  let u;
-  try {
-    u = new URL(String(authUrl || ''));
-  } catch {
-    return '';
-  }
-  for (const key of CONTINUE_PARAMS) {
-    const value = u.searchParams.get(key);
-    if (!value || !/^https?:\/\//i.test(value)) continue;
-    // Un destino que vuelve a ser login nos deja en el mismo lugar.
-    if (isAuthUrl(value)) continue;
-    return value;
-  }
-  return '';
 }
 
 function choicesFilePath() {
@@ -423,52 +337,6 @@ async function googleEmailsForPartition(partition) {
 }
 
 /**
- * @param {Array<{ id: string, label: string, hint?: string }>} choices
- */
-async function attachGoogleEmails(choices) {
-  await Promise.all(
-    choices.map(async (choice) => {
-      const emails = await googleEmailsForPartition(choice.id);
-      if (emails.length) choice.hint = emails.join(' · ');
-    })
-  );
-}
-
-/**
- * Pregunta al usuario con qué sesión abrir el sitio.
- * @param {Electron.BrowserWindow | null} hostWindow
- * @param {string} domain
- * @param {Array<{ partition: string, label: string }>} candidates
- * @returns {Promise<string | null>} partition elegida, o null para usar la del opener
- */
-async function askUserForSession(hostWindow, domain, candidates) {
-  const choices = candidates.map((c) => ({ id: c.partition, label: c.label }));
-  if (isGoogleFamilyDomain(domain)) {
-    try {
-      await attachGoogleEmails(choices);
-    } catch {
-      /* sin mail igual se puede elegir por nombre */
-    }
-  }
-  let picked;
-  try {
-    picked = await askChoice({
-      hostWindow,
-      message: `¿Con qué sesión abrir ${domain}?`,
-      detail: 'Tenés más de una sesión iniciada para este sitio.',
-      choices,
-      cancelLabel: 'Sesión de esta ventana',
-      rememberLabel: 'Recordar para este sitio',
-    });
-  } catch {
-    return null;
-  }
-  if (!picked || !picked.choiceId) return null;
-  if (picked.remember) saveDomainChoice(domain, picked.choiceId);
-  return picked.choiceId;
-}
-
-/**
  * Máquina de decisión completa. Devuelve la partition con la que abrir el link,
  * o null para mantener la partition del opener (comportamiento actual).
  * @param {string} url
@@ -503,91 +371,24 @@ async function resolveTargetPartition(url, openerPartition, hostWindow) {
   if (remembered && withSession.some((c) => c.partition === remembered)) {
     return remembered;
   }
-  return askUserForSession(hostWindow, domain, withSession);
+  // Antes acá preguntábamos con un modal "¿Con qué sesión abrir X?". Se quitó:
+  // el riel de perfiles es el único lugar para elegir cuenta. Si hay varias
+  // sesiones y ninguna recordada, seguimos con la del opener sin interrumpir.
+  return null;
 }
 
 /**
- * Popup de login/OAuth abierto en la partition del opener sin sesión del sitio:
- * ofrece copiar la sesión de otro acceso a esta partition y recarga el popup,
- * así el flujo continúa ya autenticado sin romper el vínculo con el opener.
- * @param {Electron.BrowserWindow | null} hostWindow
- * @param {Electron.WebContents} wc webContents del popup de login
- * @param {string} url
- * @param {string} openerPartition
+ * Desactivado. Antes, al caer en un login/OAuth en una partition sin sesión del
+ * sitio, mostraba el modal "¿Con qué usuario querés iniciar?" y copiaba
+ * ("prestaba") la sesión de otro acceso. Se quitó porque:
+ *   1. duplicaba el riel de perfiles, que ya es el único lugar para elegir cuenta;
+ *   2. aparecía sin que el usuario lo pidiera, en medio de la navegación;
+ *   3. con Google, copiar cookies entre partitions dispara CookieMismatch y
+ *      termina pidiendo verificación/re-login igual.
+ * Se deja la firma para no romper a quienes la importan.
  */
-async function maybeOfferSessionCopyForAuthTab(hostWindow, wc, url, openerPartition) {
-  const pageDomain = baseDomainOf(url);
-  if (!pageDomain || !openerPartition) return;
-  const cookieDomain = loginCookieDomain(url);
-  if (!cookieDomain) return;
-  if (await partitionHasLoginForDomain(openerPartition, cookieDomain)) return;
-
-  const candidates = candidateSessionsForLogin(url).filter(
-    (c) => c.partition !== openerPartition
-  );
-  const donors = [];
-  for (const c of candidates) {
-    if (await partitionHasLoginForDomain(c.partition, cookieDomain)) donors.push(c);
-  }
-  if (donors.length === 0) return;
-
-  const rememberKey = `auth:${cookieDomain}`;
-  const remembered = loadDomainChoices()[rememberKey];
-  let chosen = remembered && donors.some((d) => d.partition === remembered) ? remembered : null;
-
-  if (!chosen) {
-    const seenLabels = new Map();
-    const choices = donors.map((d) => {
-      const base = d.label || 'Usuario';
-      const n = (seenLabels.get(base) || 0) + 1;
-      seenLabels.set(base, n);
-      const dup = donors.filter((x) => (x.label || 'Usuario') === base).length > 1;
-      return { id: d.partition, label: dup ? `${base} (${n})` : base };
-    });
-    if (isGoogleFamilyDomain(pageDomain)) {
-      try {
-        await attachGoogleEmails(choices);
-      } catch {
-        /* sin mail igual se puede elegir por nombre */
-      }
-    }
-    let picked;
-    try {
-      picked = await askChoice({
-        hostWindow,
-        message: '¿Con qué usuario querés iniciar?',
-        detail: isGoogleFamilyDomain(pageDomain)
-          ? 'Hay cuentas de Google ya iniciadas en otros accesos. Elegí una para entrar sin escribir el correo y la contraseña.'
-          : `Hay sesiones de ${pageDomain} ya iniciadas en otros accesos. Elegí una para no tener que loguearte de nuevo.`,
-        choices,
-        cancelLabel: 'Usuario y contraseña',
-        rememberLabel: 'Recordar para este sitio',
-      });
-    } catch {
-      return;
-    }
-    if (!picked || !picked.choiceId) return;
-    chosen = picked.choiceId;
-    if (picked.remember) saveDomainChoice(rememberKey, chosen);
-  }
-
-  const copied = await copyDomainCookies(chosen, openerPartition, cookieDomain);
-  if (copied > 0 && wc && !wc.isDestroyed()) {
-    let current = url;
-    try {
-      const live = wc.getURL();
-      if (live && isAuthUrl(live)) current = live;
-    } catch {
-      /* queda la URL con la que entramos */
-    }
-    const destination = destinationAfterSessionCopy(current);
-    try {
-      if (destination) wc.loadURL(destination).catch(() => {});
-      else wc.reload();
-    } catch {
-      /* noop */
-    }
-  }
+async function maybeOfferSessionCopyForAuthTab() {
+  /* no-op: la elección de cuenta vive solo en el riel de perfiles */
 }
 
 /**
@@ -606,82 +407,14 @@ function mayRouteToOtherSession(url, openerPartition) {
 }
 
 /**
- * Si la página cae en un login (el acceso mismo redirige a Google, o un popup),
- * pregunta con qué usuario ya iniciado continuar.
- * @param {Electron.WebContents} webContents
- * @param {string} partition
- * @param {() => Electron.BrowserWindow | null} getHostWindow
- * @param {string} [initialUrl] por si la navegación arrancó antes de enganchar los eventos
+ * Desactivado. Antes enganchaba las navegaciones de cada webContents y, al
+ * caer en un login, ofrecía "prestar" la sesión de otro acceso con el modal
+ * "¿Con qué usuario querés iniciar?". Se quitó (ver `maybeOfferSessionCopyForAuthTab`):
+ * la elección de cuenta vive solo en el riel de perfiles. Se deja la firma
+ * y los no-op para no romper a quienes lo llaman desde las ventanas.
  */
-function attachLoginSessionOffer(webContents, partition, getHostWindow, initialUrl) {
-  if (!webContents || webContents.isDestroyed() || !partition) return;
-  if (webContents.__usualDeskLoginOfferAttached) return;
-  webContents.__usualDeskLoginOfferAttached = true;
-
-  /** @type {Set<string>} */
-  const asked = new Set();
-  let busy = false;
-
-  const consider = (url, isMainFrame) => {
-    if (isMainFrame === false) return;
-    if (!webContents || webContents.isDestroyed()) return;
-    if (!url || typeof url !== 'string') return;
-    if (!isAuthUrl(url)) {
-      if (!busy) asked.clear();
-      return;
-    }
-    const key = loginCookieDomain(url) || baseDomainOf(url);
-    if (!key || asked.has(key) || busy) return;
-    asked.add(key);
-    busy = true;
-    const run = async () => {
-      let host = null;
-      try {
-        host = typeof getHostWindow === 'function' ? getHostWindow() : null;
-        if (host && host.isDestroyed()) host = null;
-        if (host && !host.isVisible()) {
-          await new Promise((resolve) => {
-            let timer = null;
-            const done = () => {
-              if (timer) clearTimeout(timer);
-              try {
-                host.removeListener('show', done);
-              } catch {
-                /* noop */
-              }
-              resolve();
-            };
-            host.once('show', done);
-            timer = setTimeout(done, 2000);
-          });
-          if (host.isDestroyed()) host = null;
-        }
-      } catch {
-        host = null;
-      }
-      if (!webContents || webContents.isDestroyed()) return;
-      await maybeOfferSessionCopyForAuthTab(host, webContents, url, partition);
-    };
-    run()
-      .catch(() => {})
-      .finally(() => {
-        busy = false;
-      });
-  };
-
-  webContents.on('did-start-navigation', (_e, url, _isInPlace, isMainFrame) => {
-    consider(url, isMainFrame);
-  });
-  webContents.on('did-redirect-navigation', (_e, url, _isInPlace, isMainFrame) => {
-    consider(url, isMainFrame);
-  });
-  webContents.on('did-navigate', (_e, url) => {
-    consider(url, true);
-  });
-
-  if (initialUrl && isAuthUrl(initialUrl)) {
-    setImmediate(() => consider(initialUrl, true));
-  }
+function attachLoginSessionOffer() {
+  /* no-op */
 }
 
 module.exports = {

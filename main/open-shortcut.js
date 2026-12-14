@@ -177,9 +177,6 @@ try{
   }
   function W(title,opts){
     opts=opts||{};
-    try{
-      if(typeof window.__usualDeskNoteNotification==='function')window.__usualDeskNoteNotification();
-    }catch(e){}
     if(CUSTOM)return makeInAppMock(title,opts);
     if(!DEBUG){
       var n=new N(title,opts);
@@ -291,7 +288,6 @@ function attachWebContentsTitleBadge(webContents, shortcutId) {
 
   webContents.on('page-title-updated', (_event, title) => {
     const count = parseParenCount(title);
-    if (count != null) markWebPageNotifies(webContents.__usualDeskWebMapKey);
     broadcastShortcutTitleBadge(shortcutId, count);
   });
 
@@ -663,9 +659,6 @@ function installWebNotificationPermissionHandlers(partition) {
   }
 
   ses.setPermissionRequestHandler((webContents, permission, callback) => {
-    if (permission === 'notifications' && webContents && !webContents.isDestroyed()) {
-      markWebPageNotifies(webContents.__usualDeskWebMapKey);
-    }
     if (permission === 'notifications' && notificationsMutedForContents(webContents)) {
       callback(false);
       return;
@@ -681,16 +674,6 @@ function syncOpenWebKeysToDock() {
   } catch {
     /* noop */
   }
-}
-
-/**
- * La página usa notificaciones o contador de no leídos: hibernarla haría perder avisos.
- * @param {unknown} mapKey
- */
-function markWebPageNotifies(mapKey) {
-  if (!mapKey || typeof mapKey !== 'string') return;
-  const win = webWindowsByUrlKey.get(mapKey);
-  if (win && !win.isDestroyed()) win.__usualDeskPageNotifies = true;
 }
 
 /**
@@ -790,7 +773,9 @@ async function openWebShortcut(shortcut) {
     win.__usualDeskShortcutLabel = shortcut.name || 'Web';
     win.__usualDeskShortcut = shortcut;
     const frame = require('./detached-web-frame');
-    frame.wakeHost(win);
+    // #region agent log
+    try{const h=getHostedWebContents(win);fetch('http://127.0.0.1:7829/ingest/7f36440f-6e30-4c05-83b0-0a8588df02f2',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'86c515'},body:JSON.stringify({sessionId:'86c515',runId:'post-fix',hypothesisId:'C',location:'main/open-shortcut.js:775',message:'reabrir acceso: ventana reutilizada',data:{mapKey:String(mapKey||''),paginaViva:!!h,minutosDeVida:win.__usualDeskDebugPageBornAt?Math.round((Date.now()-win.__usualDeskDebugPageBornAt)/60000):null,visible:win.isVisible(),minimizada:win.isMinimized()},timestamp:Date.now()})}).catch(()=>{});}catch(e){}
+    // #endregion
     if (win.isFullScreen()) win.setFullScreen(false);
     pinExplicitWebMapKey(mapKey);
     focusAppWindow(win);
@@ -933,8 +918,6 @@ async function openWorkspaceTabsNow(workspace, mapKey) {
       deleteWebWindowForMapKey(mapKey);
     });
     wireWebWindowFocusTracking(win, mapKey);
-  } else {
-    frame.wakeHost(win);
   }
 
   win.__usualDeskWorkspace = true;
@@ -1033,7 +1016,12 @@ function focusWebWindowByMapKey(mapKey, opts = {}) {
   const win = webWindowsByUrlKey.get(mapKey);
   if (!win || win.isDestroyed()) return false;
   const frame = require('./detached-web-frame');
-  frame.wakeHost(win);
+  // #region agent log
+  try{const h=getHostedWebContents(win);fetch('http://127.0.0.1:7829/ingest/7f36440f-6e30-4c05-83b0-0a8588df02f2',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'86c515'},body:JSON.stringify({sessionId:'86c515',runId:'post-fix',hypothesisId:'B',location:'main/open-shortcut.js:1016',message:'reabrir desde el dock',data:{mapKey:String(mapKey||''),paginaViva:!!h,minutosDeVida:win.__usualDeskDebugPageBornAt?Math.round((Date.now()-win.__usualDeskDebugPageBornAt)/60000):null,visible:win.isVisible(),minimizada:win.isMinimized()},timestamp:Date.now()})}).catch(()=>{});}catch(e){}
+  // #endregion
+  // #region agent log
+  try { global.__dbg17201a && global.__dbg17201a('A,C,D', 'open-shortcut.js:focusWebWindowByMapKey', 'click acceso (ventana existente)', { id: win.id, mapKey, vis: win.isVisible(), min: win.isMinimized(), max: win.isMaximized(), transparent: !!win.__usualDeskTransparentChrome, b: win.getBounds(), opts }); } catch (e) {}
+  // #endregion
   if (win.isMinimized()) win.restore();
   if (win.isFullScreen()) win.setFullScreen(false);
   // Una ventana transparente maximizada en Windows se rellena del color del marco.
@@ -1365,7 +1353,6 @@ module.exports = {
   setWebWindowForMapKey,
   deleteWebWindowForMapKey,
   desiredWebMuteState,
-  markWebPageNotifies,
   focusLastWebWindowFromHotkey,
   getLastFocusedChromeWindow,
   anyWebWindowFocused,

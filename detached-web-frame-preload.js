@@ -117,9 +117,6 @@ contextBridge.exposeInMainWorld('usualDeskDetached', {
   onTitleBadge: (cb) => {
     ipcRenderer.on('detached-title-badge', (_e, payload) => cb(payload));
   },
-  onHibernated: (cb) => {
-    ipcRenderer.on('detached-hibernated', (_e, payload) => cb(payload));
-  },
   onWindowMaximized: (cb) => {
     ipcRenderer.on('detached-window-maximized', (_e, maximized) => cb(maximized === true));
   },

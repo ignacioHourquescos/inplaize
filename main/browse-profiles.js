@@ -481,11 +481,19 @@ function imageFromFile(filePath) {
 /** @type {Array<{ directory: string, name: string, email: string, avatar: string }>} */
 let chromeRail = [];
 
+/** Normaliza un mail para comparar sin importar espacios ni mayúsculas. */
+function normalizeEmail(raw) {
+  return String(raw || '').trim().toLowerCase();
+}
+
 /** Mails con sesión en alguna partition de la app, también los de perfiles quitados del riel. */
 function knownEmails() {
   const out = new Set();
   for (const list of Object.values(loadStore().accounts)) {
-    for (const a of list) out.add(a.email.toLowerCase());
+    for (const a of list) {
+      const email = normalizeEmail(a.email);
+      if (email) out.add(email);
+    }
   }
   return out;
 }
@@ -501,7 +509,7 @@ function importableChromeProfiles() {
     list = [];
   }
   return list.filter(
-    (c) => !hiddenChrome.has(c.directory) && (!c.userName || !known.has(c.userName.toLowerCase()))
+    (c) => !hiddenChrome.has(c.directory) && (!c.userName || !known.has(normalizeEmail(c.userName)))
   );
 }
 
@@ -523,14 +531,23 @@ function refreshChromeRail() {
  * y, aparte, las de Chrome que se pueden traer.
  */
 function railEntries() {
-  return {
-    accounts: listProfiles().map((p) =>
-      p.email
-        ? { partition: p.partition, email: p.email, name: p.name, avatar: avatarFor(p.partition) }
-        : { partition: p.partition, email: '', name: p.label, avatar: '', incognito: true }
-    ),
-    chrome: chromeRail.map((c) => ({ ...c })),
-  };
+  const accounts = listProfiles().map((p) =>
+    p.email
+      ? { partition: p.partition, email: p.email, name: p.name, avatar: avatarFor(p.partition) }
+      : { partition: p.partition, email: '', name: p.label, avatar: '', incognito: true }
+  );
+  // Un mismo mail no puede salir dos veces en el riel: si ya está como cuenta
+  // de la app no se ofrece además como "traer desde Chrome", y entre perfiles
+  // de Chrome tampoco repetimos el mismo mail (chromeRail puede venir viejo).
+  const seen = new Set(accounts.map((a) => normalizeEmail(a.email)).filter(Boolean));
+  const chrome = [];
+  for (const c of chromeRail) {
+    const email = normalizeEmail(c.email);
+    if (email && seen.has(email)) continue;
+    if (email) seen.add(email);
+    chrome.push({ ...c });
+  }
+  return { accounts, chrome };
 }
 
 /**

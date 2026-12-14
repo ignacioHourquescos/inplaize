@@ -248,7 +248,6 @@ function renderChrome(payload) {
         api.frameAction('activate', it.id);
         return;
       }
-      const addressBar = document.getElementById('shortcut-browser');
       /* La clase la actualiza el parche de la barra; el objeto del primer render queda viejo. */
       const shortcutIsActive = btn.classList.contains('is-active');
       /* Si el enlace abierto tapó el mail, el icono anclado vuelve a esa página. */
@@ -256,16 +255,9 @@ function renderChrome(payload) {
         api.frameAction('select-subtab', shortcutMainTabId).catch(() => {});
         return;
       }
-      if (shortcutIsActive && addressBar && addressBar.classList.contains('is-search-idle')) {
-        document.getElementById('shortcut-omnibox-input')?.focus();
-        return;
-      }
-      if (shortcutIsActive && addressBar && !addressBar.hidden && addressBar.classList.contains('is-address-peek')) {
-        api.frameAction('hide-address').catch(() => {});
-        return;
-      }
-      if (shortcutIsActive && (!addressBar || addressBar.hidden)) {
-        api.frameAction('reveal-address').catch(() => {});
+      /* Misma acción que el chevron: muestra u oculta la URL y las pestañas. */
+      if (shortcutIsActive && typeof window.__dockRevealNavBar === 'function') {
+        window.__dockRevealNavBar();
         return;
       }
       // Left-click sobre un icono que NO es miembro del Modo Foco lo cancela.
@@ -621,10 +613,29 @@ window.__dockCloseProfileSearch = () => {
   closeDetachedProfileLupa();
 };
 
-/** El + abre la barra. Con la barra abierta el mismo botón es la cruz y la cierra. */
+/** El asomo de solo la dirección no es la barra de pestañas: hay que soltarlo para mostrar las dos. */
+function dropAddressPeek() {
+  const chrome = document.getElementById('shortcut-browser');
+  const peeking = !!(
+    (chrome && chrome.classList.contains('is-address-peek'))
+    || shortcutPeekOnly
+    || (lastDetachedTabsPayload && lastDetachedTabsPayload.addressPeek)
+  );
+  if (!peeking) return;
+  if (chrome) chrome.classList.remove('is-address-peek');
+  shortcutPeekOnly = false;
+  addressPeekWasOn = false;
+  if (lastDetachedTabsPayload && lastDetachedTabsPayload.addressPeek) {
+    lastDetachedTabsPayload = { ...lastDetachedTabsPayload, addressPeek: false };
+  }
+  api.frameAction('hide-address').catch(() => {});
+}
+
+/** El chevron (y el icono de la app activa) abre la barra. Con la barra abierta, la cierra. */
 window.__dockRevealNavBar = () => {
   const chrome = document.getElementById('shortcut-browser');
   if (!chrome) return;
+  dropAddressPeek();
   const open = !chrome.hidden && chrome.classList.contains('is-search-revealed');
   if (open) {
     if (profileLupaCompose) closeDetachedProfileLupa();
@@ -733,7 +744,9 @@ function syncSubtabClose(el, tab) {
     closeBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       const current = el._tab;
-      if (current) api.frameAction('close-subtab', current.id);
+      if (!current) return;
+      window.UsualDeskTabStripFit?.holdTabWidths?.(subtabStrip);
+      api.frameAction('close-subtab', current.id);
     });
     el.appendChild(closeBtn);
   }
@@ -783,6 +796,7 @@ function createSubtabElement() {
     const tab = el._tab;
     if (!tab || tab.isMain || ev.button !== 1) return;
     ev.preventDefault();
+    window.UsualDeskTabStripFit?.holdTabWidths?.(subtabStrip);
     api.frameAction('close-subtab', tab.id);
   });
   return el;
@@ -1148,9 +1162,10 @@ function bindShortcutBrowserChrome() {
     const target = ev.target instanceof Element ? ev.target : null;
     if (!target) return;
     const insideBar = target.closest('#shortcut-browser, #strip-search, #strip-profile-search');
-    if (!insideBar && shortcutBlankAddress) shortcutBlankDismiss = true;
+    const activeIcon = target.closest('.shell-shortcut-item.is-active:not(.is-workspace)');
+    if (!insideBar && !activeIcon && shortcutBlankAddress) shortcutBlankDismiss = true;
     if (!shortcutSearchManualReveal && !profileLupaCompose) return;
-    if (insideBar) return;
+    if (insideBar || activeIcon) return;
     if (profileLupaCompose) {
       closeDetachedProfileLupa();
       return;
@@ -1346,26 +1361,6 @@ if (api.onTitleBadge) {
 
 refreshChromeFromMain();
 
-/** Página en reposo: su última imagen ocupa el hueco hasta que la ventana vuelva a usarse. */
-function bindHibernationCover() {
-  if (!api.onHibernated) return;
-  const cover = document.createElement('div');
-  cover.className = 'page-hibernated-cover';
-  cover.hidden = true;
-  const note = document.createElement('span');
-  note.className = 'page-hibernated-note';
-  note.textContent = 'En reposo para ahorrar memoria · se recarga al volver';
-  cover.appendChild(note);
-  document.body.appendChild(cover);
-  api.onHibernated((payload) => {
-    const snapshot = payload && typeof payload.snapshot === 'string' ? payload.snapshot : '';
-    cover.style.backgroundImage = snapshot ? `url("${snapshot}")` : '';
-    cover.hidden = !payload;
-  });
-}
-
-bindHibernationCover();
-
 window.__setPageOpenLoader = function setPageOpenLoader(payload) {
   const el = document.getElementById('page-open-loader');
   if (!el) return;
@@ -1493,3 +1488,4 @@ function bindDetachedTabChrome() {
 }
 
 bindDetachedTabChrome();
+

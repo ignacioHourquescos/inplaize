@@ -341,36 +341,6 @@ html[data-usualdesk-detached-host='true'] .shell-top {
   background: var(--ud-chrome-strip-bg);
 }
 
-.page-hibernated-cover {
-  position: fixed;
-  top: var(--ud-chrome-strip-h, 58px);
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 24px;
-  background-color: var(--ud-chrome-canvas);
-  background-position: top left;
-  background-size: cover;
-  background-repeat: no-repeat;
-  filter: grayscale(0.35);
-  pointer-events: none;
-}
-
-.page-hibernated-cover[hidden] {
-  display: none;
-}
-
-.page-hibernated-note {
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(20, 20, 26, 0.82);
-  color: #e8e8ef;
-  font-size: 12px;
-}
-
 /* Mientras la página del acceso todavía no pintó. El BrowserView va encima,
    así que este panel solo se ve con la vista desenganchada. */
 .page-open-loader {
@@ -537,7 +507,7 @@ html[data-bar-sprout='lupa'] .shortcut-browser:not(.is-tabs-forced) .shortcut-br
   display: none;
 }
 
-/* Una sola pestaña: el clic en el icono abre solo la dirección. */
+/* Dirección sola, sin la fila de pestañas. */
 .shortcut-browser.is-address-peek .shortcut-browser-tabs {
   display: none;
 }
@@ -907,6 +877,13 @@ html.is-strip-compose[data-url-slide='down'] .shortcut-browser-toolbar.is-editin
   align-self: stretch;
   height: 100%;
   -webkit-app-region: no-drag;
+}
+
+/* Al soltar el cierre, crecen hasta el ancho repartido. --ud-tab-settle lo pone tab-strip-fit.js. */
+.subtab-strip.is-width-settling > .subtab {
+  transition:
+    width var(--ud-tab-settle, 600ms) cubic-bezier(0.16, 1, 0.3, 1),
+    flex-basis var(--ud-tab-settle, 600ms) cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .subtab + .subtab::before {

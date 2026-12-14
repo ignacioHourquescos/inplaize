@@ -3676,8 +3676,22 @@ function renderShortcuts() {
   syncStripEndActions(endActions);
 
   if (shortcuts.length === 0) {
-    // El strip queda vacío: durante el onboarding el spotlight apunta al
-    // menú (≡) de la cabecera, donde se crean ventanas.
+    // Sin accesos fijados: en vez de dejar la barra vacía, invitamos a fijar
+    // con una zona punteada. Es también un blanco real para el drag de
+    // pestañas (tab-pin-drag mide #shortcuts-container), que sin contenido
+    // tendría ancho casi nulo.
+    const hint = document.createElement('div');
+    hint.className = 'strip-pin-empty';
+    hint.setAttribute('aria-hidden', 'true');
+    hint.innerHTML =
+      '<span class="strip-pin-empty-icon">'
+      + '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">'
+      + '<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3-1-6z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'
+      + '<path d="M12 15v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+      + '</svg>'
+      + '</span>'
+      + '<span class="strip-pin-empty-text">Arrastrá acá las ventanas que quieras fijar</span>';
+    shortcutsContainer.appendChild(hint);
     applyShortcutsEditModeUi();
     syncDockHomeStripBtn();
     if (endActions) shortcutsContainer.appendChild(endActions);
@@ -5142,6 +5156,9 @@ function sendLooseNavViewportBounds() {
     return;
   }
   lastSentViewportBounds = bounds;
+  // #region agent log
+  try { const vr = dockViewport.getBoundingClientRect(); const lb = document.getElementById('loose-nav-bar'); fetch('http://127.0.0.1:7829/ingest/7f36440f-6e30-4c05-83b0-0a8588df02f2',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'17201a'},body:JSON.stringify({sessionId:'17201a',runId:'run2',hypothesisId:'A',location:'renderer.js:sendLooseNavViewportBounds',message:'viewport enviado',data:{bounds,vpTop:Math.round(vr.top),barCls:lb?lb.className:'',barBottom:lb?Math.round(lb.getBoundingClientRect().bottom):null,innerH:window.innerHeight,innerW:window.innerWidth,looseNav:document.documentElement.getAttribute('data-loose-nav'),layout:document.documentElement.getAttribute('data-dock-layout'),insets:[looseNavSuggestInset,looseNavProfileMenuInset,stripTrashInset]},timestamp:Date.now()})}).catch(()=>{}); } catch (e) {}
+  // #endregion
   try {
     window.usualDesk.looseNavSetViewportBounds(bounds);
   } catch {
@@ -6082,6 +6099,7 @@ function renderLooseNavTabs(state) {
 
     if (!tab.pinned) {
       appendLooseNavClose(el, 'Cerrar pestaña', () => {
+        window.UsualDeskTabStripFit?.holdTabWidths?.(looseNavTabsStrip);
         window.usualDesk.looseNavCloseTab(tab.id).catch(() => {});
       });
     }
@@ -6101,6 +6119,7 @@ function renderLooseNavTabs(state) {
     el.addEventListener('auxclick', (e) => {
       if (e.button === 1) {
         e.preventDefault();
+        window.UsualDeskTabStripFit?.holdTabWidths?.(looseNavTabsStrip);
         window.usualDesk.looseNavCloseTab(tab.id).catch(() => {});
       }
     });
@@ -6307,6 +6326,9 @@ function looseNavAccountButton(profile) {
 function activateLooseNavAccount(payload) {
   const partition = payload && typeof payload.partition === 'string' ? payload.partition : '';
   const stayingGuest = !!partition && partition === looseNavGuestPartition();
+  // Primero el cambio de sesión: si la lupa se cierra antes, el main vuelve a
+  // pegar la pestaña del perfil anterior y se ve un cuadro de esa página.
+  const switched = window.usualDesk.looseNavUseAccount?.(payload);
   if (!stayingGuest) {
     // Salir de la lupa: el marco y el próximo Enter van a este perfil, no a incógnito.
     stripSearchPreferGuest = false;
@@ -6317,7 +6339,7 @@ function activateLooseNavAccount(payload) {
     }
     syncBarSproutAttr();
   }
-  return window.usualDesk.looseNavUseAccount?.(payload);
+  return switched;
 }
 
 function renderLooseNavAccounts(state) {

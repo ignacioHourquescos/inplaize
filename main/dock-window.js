@@ -342,6 +342,16 @@ function createDockWindow(display, state) {
       } catch {
         /* noop */
       }
+      // El blur la bajó de capa para que el panel abierto no tape otras apps.
+      // Cerrada queda solo la franja: sin always-on-top, la ventana web maximizada la tapa.
+      if (!state.docModalOpen) {
+        try {
+          if (process.platform === 'win32') win.setAlwaysOnTop(true, 'screen-saver');
+          else win.setAlwaysOnTop(true);
+        } catch {
+          /* noop */
+        }
+      }
       try {
         win.webContents.send('sidebar-state', false);
       } catch {
