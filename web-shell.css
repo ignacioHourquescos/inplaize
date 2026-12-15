@@ -374,6 +374,51 @@ html[data-usualdesk-detached-host='true'] .shell-top {
   stroke-linejoin: round;
 }
 
+/* WhatsApp tarda decenas de segundos en arrancar con la página ya enganchada:
+   la página tapa el loader grande, así que el aviso vive en la franja. */
+.page-boot-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.page-boot-bar[hidden] {
+  display: none;
+}
+
+.page-boot-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 30%;
+  background: var(--ud-chrome-text, #e8e8ef);
+  opacity: 0.75;
+  animation: page-boot-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes page-boot-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-boot-bar::before {
+    width: 100%;
+    animation: page-open-pulse 1.7s ease-in-out infinite;
+  }
+}
+
 @keyframes page-open-pulse {
   0% {
     transform: scale(0.94);

@@ -285,6 +285,7 @@ contextBridge.exposeInMainWorld('usualDesk', {
   },
   closeGestureCoach: (opts) => ipcRenderer.invoke('gesture-coach-close', opts || {}),
   consumeOnboardingLaunch: () => ipcRenderer.invoke('consume-onboarding-launch'),
+  askAboutPreviousShortcuts: () => ipcRenderer.invoke('onboarding-previous-shortcuts'),
   onOnboardingLaunch: (callback) => {
     ipcRenderer.on('start-onboarding', () => callback());
   },

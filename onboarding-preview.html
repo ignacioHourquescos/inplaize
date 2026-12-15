@@ -78,7 +78,11 @@
           });
         },
         runBrowserImport: function () {
-          return Promise.resolve({ ok: true, cookies: 120, history: 900, bookmarks: 30, passwords: 12, passwordsVaultAvailable: true });
+          return new Promise(function (resolve) {
+            setTimeout(function () {
+              resolve({ ok: true, cookies: 120, history: 900, bookmarks: 30, passwords: 12, passwordsVaultAvailable: true });
+            }, 2500);
+          });
         },
       };
 

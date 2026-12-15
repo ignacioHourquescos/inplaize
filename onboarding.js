@@ -328,9 +328,16 @@
   function renderImportArea() {
     const area = document.getElementById('onboarding-import-area');
     if (!area) return;
+    document
+      .querySelectorAll('.onboarding-bubble-footer [data-onboarding-action="next"], .onboarding-bubble-footer [data-onboarding-action="back"]')
+      .forEach((btn) => { btn.disabled = importState.busy; });
 
     if (importState.loading || !importState.loaded) {
-      area.innerHTML = '<p class="onboarding-import-hint">Buscando tus navegadores…</p>';
+      area.innerHTML =
+        '<div class="onboarding-import-progress" role="status" aria-live="polite">'
+        + '<span class="onboarding-spinner" aria-hidden="true"></span>'
+        + '<p class="onboarding-import-hint">Buscando tus navegadores…</p>'
+        + '</div>';
       scheduleReflow();
       return;
     }
@@ -371,15 +378,33 @@
       return;
     }
 
+    if (importState.busy) {
+      const n = importState.selectedKeys.size;
+      area.innerHTML =
+        '<div class="onboarding-import-progress" role="status" aria-live="polite">'
+        + '<span class="onboarding-spinner" aria-hidden="true"></span>'
+        + `<p class="onboarding-import-progress-title">Importando ${n === 1 ? '1 perfil' : `${n} perfiles`}…</p>`
+        + '<p class="onboarding-import-hint">Estamos trayendo tus sesiones, historial y marcadores. '
+        + 'Puede tardar un minuto; no cierres la ventana.</p>'
+        + '</div>';
+      scheduleReflow();
+      return;
+    }
+
     // Todos los perfiles a la vista y tildados: se destildan los que no se quieran.
     const profileRows = importState.profiles
       .map((p) => {
         const who = p.userName || p.name;
         const on = importState.selectedKeys.has(p.key) ? ' checked' : '';
         const pages = p.historyCount ? ` · ${p.historyCount} páginas` : '';
+        const initial = (String(who || '?').trim()[0] || '?').toUpperCase();
+        const avatar = p.pictureDataUrl
+          ? `<img class="onboarding-import-avatar" src="${escapeHtml(p.pictureDataUrl)}" alt="">`
+          : `<span class="onboarding-import-avatar is-initial" aria-hidden="true">${escapeHtml(initial)}</span>`;
         return (
           '<label class="onboarding-import-profile">'
           + `<input type="checkbox" data-import-profile="${escapeHtml(p.key)}"${on}>`
+          + avatar
           + `<span class="onboarding-import-profile-name">${escapeHtml(who)}</span>`
           + `<span class="onboarding-import-profile-meta">${escapeHtml(p.browserName + pages)}</span>`
           + '</label>'
@@ -412,7 +437,7 @@
     const error = importState.error
       ? `<div class="onboarding-bubble-warning" role="alert">${escapeHtml(importState.error)}</div>`
       : '';
-    const btnLabel = importState.busy ? 'Importando… (puede tardar unos segundos)' : 'Importar';
+    const btnLabel = 'Importar';
     const btnDisabled = importReady() ? '' : ' disabled';
 
     area.innerHTML =

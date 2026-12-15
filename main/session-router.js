@@ -337,6 +337,146 @@ async function googleEmailsForPartition(partition) {
 }
 
 /**
+ * Perfil predeterminado del riel de perfiles, o '' si es "Sin sesión".
+ * @returns {string}
+ */
+function defaultProfilePartition() {
+  try {
+    const profiles = require('./browse-profiles');
+    const partition = profiles.defaultPartition();
+    return partition && partition !== profiles.guestPartition() ? partition : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * ¿La partition es uno de los perfiles visibles del riel?
+ * @param {string} partition
+ * @returns {boolean}
+ */
+function isRailProfile(partition) {
+  if (!partition) return false;
+  try {
+    const profiles = require('./browse-profiles');
+    if (partition === profiles.guestPartition()) return false;
+    return profiles.listProfiles().some((p) => p.partition === partition);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sesiones con login en el sitio de `url` a las que se puede cambiar desde
+ * `currentPartition`: perfiles del riel + accesos web del mismo dominio.
+ * @param {string} url
+ * @param {string} currentPartition
+ * @returns {Promise<Array<{ id: string, label: string, hint: string }>>}
+ */
+async function sessionChoicesForUrl(url, currentPartition) {
+  const domain = baseDomainOf(url);
+  if (!domain) return [];
+  const isGoogle = domain === 'google.com';
+
+  /** @type {Array<{ partition: string, label: string, hint: string }>} */
+  const pool = [];
+  const seen = new Set([currentPartition]);
+  let defaultPartition = '';
+  try {
+    const profiles = require('./browse-profiles');
+    defaultPartition = profiles.defaultPartition();
+    const guest = profiles.guestPartition();
+    for (const p of profiles.listProfiles()) {
+      if (!p.partition || p.partition === guest || seen.has(p.partition)) continue;
+      seen.add(p.partition);
+      pool.push({ partition: p.partition, label: p.email || p.label, hint: p.name || '' });
+    }
+  } catch {
+    /* sin riel de perfiles quedan los accesos web */
+  }
+  for (const c of candidateSessionsForDomain(domain)) {
+    if (seen.has(c.partition)) continue;
+    seen.add(c.partition);
+    pool.push({ partition: c.partition, label: c.label, hint: '' });
+  }
+
+  const withLogin = [];
+  for (const entry of pool) {
+    if (await partitionHasLoginForDomain(entry.partition, domain)) withLogin.push(entry);
+  }
+
+  // En Google, varias partitions pueden tener la misma cuenta (y la actual
+  // puede ser una de ellas): se muestra cada mail una sola vez.
+  /** @type {Set<string>} */
+  const blockedEmails = new Set();
+  if (isGoogle && currentPartition) {
+    for (const e of await googleEmailsForPartition(currentPartition)) blockedEmails.add(e.toLowerCase());
+  }
+  const out = [];
+  for (const entry of withLogin) {
+    let label = entry.label;
+    if (isGoogle && !EMAIL_RE.test(label)) {
+      const emails = await googleEmailsForPartition(entry.partition);
+      if (emails[0]) {
+        entry.hint = entry.hint || label;
+        label = emails[0];
+      }
+    }
+    const key = label.toLowerCase();
+    if (blockedEmails.has(key)) continue;
+    blockedEmails.add(key);
+    const hint = entry.partition === defaultPartition
+      ? [entry.hint, 'Perfil predeterminado'].filter(Boolean).join(' · ')
+      : entry.hint;
+    out.push({ id: entry.partition, label, hint });
+  }
+  return out;
+}
+
+/**
+ * Página a la que vuelve un login (`continue` de Google y equivalentes).
+ * @param {string} url
+ * @returns {string} '' si no trae destino http(s)
+ */
+function destinationFromAuthUrl(url) {
+  let u;
+  try {
+    u = new URL(String(url || ''));
+  } catch {
+    return '';
+  }
+  for (const key of ['continue', 'followup', 'return_to', 'returnTo', 'redirect', 'next']) {
+    const raw = u.searchParams.get(key);
+    if (!raw) continue;
+    try {
+      const dest = new URL(raw);
+      if ((dest.protocol === 'https:' || dest.protocol === 'http:') && !isAuthUrl(dest.href)) return dest.href;
+    } catch {
+      /* siguiente parámetro */
+    }
+  }
+  return '';
+}
+
+/**
+ * Popup de OAuth (tiene que devolver el resultado al opener): no se reabre en otra sesión.
+ * @param {string} url
+ * @returns {boolean}
+ */
+function isOAuthPopupUrl(url) {
+  try {
+    const u = new URL(String(url || ''));
+    return (
+      /oauth|\/o\/oauth2|\/authorize/i.test(u.pathname) ||
+      u.searchParams.has('client_id') ||
+      u.searchParams.has('redirect_uri')
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Máquina de decisión completa. Devuelve la partition con la que abrir el link,
  * o null para mantener la partition del opener (comportamiento actual).
  * @param {string} url
@@ -349,10 +489,25 @@ async function resolveTargetPartition(url, openerPartition, hostWindow) {
   if (!domain) return null;
 
   const candidates = candidateSessionsForDomain(domain);
-  if (candidates.length === 0) return null;
   // El opener ya es candidato para este dominio (ej. popup de Gmail desde Gmail):
   // no interferimos, el flujo actual ya comparte la sesión correcta.
   if (candidates.some((c) => c.partition === openerPartition)) return null;
+
+  const remembered = loadDomainChoices()[domain];
+  if (
+    remembered &&
+    remembered !== openerPartition &&
+    (candidates.some((c) => c.partition === remembered) || isRailProfile(remembered)) &&
+    (await partitionHasLoginForDomain(remembered, domain))
+  ) {
+    return remembered;
+  }
+
+  const profileDefault = defaultProfilePartition();
+  const profileDefaultHasLogin =
+    !!profileDefault &&
+    profileDefault !== openerPartition &&
+    (await partitionHasLoginForDomain(profileDefault, domain));
 
   const withSession = [];
   for (const c of candidates) {
@@ -361,19 +516,16 @@ async function resolveTargetPartition(url, openerPartition, hostWindow) {
     }
   }
   if (withSession.length === 0) {
+    if (profileDefaultHasLogin) return profileDefault;
     // Nunca se usó ninguna: si hay un único acceso para el dominio igual lo
     // preferimos (ahí va a quedar la sesión cuando el usuario se loguee).
     return candidates.length === 1 ? candidates[0].partition : null;
   }
   if (withSession.length === 1) return withSession[0].partition;
 
-  const remembered = loadDomainChoices()[domain];
-  if (remembered && withSession.some((c) => c.partition === remembered)) {
-    return remembered;
-  }
-  // Antes acá preguntábamos con un modal "¿Con qué sesión abrir X?". Se quitó:
-  // el riel de perfiles es el único lugar para elegir cuenta. Si hay varias
-  // sesiones y ninguna recordada, seguimos con la del opener sin interrumpir.
+  // Varias sesiones y ninguna recordada: el riel de perfiles es el único lugar
+  // para elegir cuenta, así que manda su perfil predeterminado.
+  if (profileDefaultHasLogin) return profileDefault;
   return null;
 }
 
@@ -402,8 +554,12 @@ function mayRouteToOtherSession(url, openerPartition) {
   const domain = baseDomainOf(url);
   if (!domain) return false;
   const candidates = candidateSessionsForDomain(domain);
-  if (candidates.length === 0) return false;
-  return !candidates.some((c) => c.partition === openerPartition);
+  if (candidates.some((c) => c.partition === openerPartition)) return false;
+  if (candidates.length > 0) return true;
+  const remembered = loadDomainChoices()[domain];
+  if (remembered && remembered !== openerPartition) return true;
+  const profileDefault = defaultProfilePartition();
+  return !!profileDefault && profileDefault !== openerPartition;
 }
 
 /**
@@ -428,6 +584,9 @@ module.exports = {
   attachLoginSessionOffer,
   resolveTargetPartition,
   mayRouteToOtherSession,
+  sessionChoicesForUrl,
+  destinationFromAuthUrl,
+  isOAuthPopupUrl,
   loadDomainChoices,
   saveDomainChoice,
   googleEmailsForPartition,

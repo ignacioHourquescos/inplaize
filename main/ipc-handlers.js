@@ -281,6 +281,8 @@ const IPC_CHANNELS = [
 
   'consume-onboarding-launch',
 
+  'onboarding-previous-shortcuts',
+
   'downloads-get-history',
 
   'downloads-open-file',
@@ -1896,6 +1898,31 @@ function registerIpcHandlers(state) {
     return pending;
   });
 
+  // El instalador abre el tour también al actualizar: si quedaron accesos de
+  // una instalación anterior, el usuario decide si los conserva. Cerrar la
+  // tarjeta sin elegir los conserva.
+  ipcMain.handle('onboarding-previous-shortcuts', async () => {
+    const list = loadShortcuts();
+    if (!Array.isArray(list) || list.length === 0) return 'none';
+    const { askChoice } = require('./choice-prompt');
+    const count = list.length;
+    const { choiceId } = await askChoice({
+      hostWindow: state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null,
+      message: 'Encontramos accesos de una instalación anterior',
+      detail: count === 1 ? 'Hay 1 acceso guardado en la barra.' : `Hay ${count} accesos guardados en la barra.`,
+      choices: [
+        { id: 'keep', label: 'Conservarlos', hint: 'La barra queda como estaba' },
+        { id: 'fresh', label: 'Empezar de cero', hint: 'Se vacía la barra de accesos' },
+      ],
+      cancelLabel: 'Decidir después',
+    });
+    if (choiceId !== 'fresh') return 'keep';
+    pushUndoBeforeChange();
+    saveShortcuts([]);
+    broadcastShortcutsChanged();
+    return 'fresh';
+  });
+
   ipcMain.handle('set-onboarding-active', (_event, on) => {
     state.onboardingActive = on === true;
     if (!state.onboardingActive) {
@@ -1953,7 +1980,19 @@ function registerIpcHandlers(state) {
 
   ipcMain.handle('browser-import-list-profiles', async () => {
     try {
-      const profiles = browserImport.listAllProfiles();
+      const { nativeImage } = require('electron');
+      const profiles = browserImport.listAllProfiles().map((p) => {
+        let pictureDataUrl = '';
+        if (p.picturePath) {
+          try {
+            const img = nativeImage.createFromPath(p.picturePath);
+            if (!img.isEmpty()) pictureDataUrl = img.resize({ width: 64, height: 64 }).toDataURL();
+          } catch {
+            pictureDataUrl = '';
+          }
+        }
+        return { ...p, pictureDataUrl };
+      });
       const running = {};
       for (const b of browserImport.listInstalledBrowsers()) {
         running[b.id] = await browserImport.isBrowserRunning(browserImport.BROWSERS[b.id].processName);
@@ -2111,6 +2150,7 @@ function registerIpcHandlers(state) {
     try {
       if (defaultPartition) browseProfiles.setDefaultPartition(defaultPartition);
       await browseProfiles.refreshAccounts();
+      browseProfiles.hideChromeProfilesExcept(browser === 'chrome' ? directories : []);
     } catch {
       /* noop */
     }

@@ -2726,6 +2726,13 @@ async function maybeStartOnboarding(force) {
   } catch {
     /* si falla, igualmente intentamos arrancar el wizard */
   }
+  if (fromInstaller && shortcuts.length > 0 && window.usualDesk.askAboutPreviousShortcuts) {
+    try {
+      await window.usualDesk.askAboutPreviousShortcuts();
+    } catch {
+      /* sin respuesta: los accesos quedan como estaban */
+    }
+  }
   // Diferimos un tick para que el primer paint de la barra ya esté listo y
   // las posiciones de #toggle-btn sean estables al medirlas.
   setTimeout(() => {

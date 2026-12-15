@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('path');
-const { BrowserWindow, BrowserView, WebContentsView, session, app, ipcMain, screen } = require('electron');
+const { BrowserWindow, BrowserView, WebContentsView, session, app, ipcMain, screen, net } = require('electron');
 const { APP_NAME, appIconFile, brandWindow } = require('./app-identity');
 const { webMapKey, normalizeUrlKey } = require('./web-map-key');
 const { loadShortcuts } = require('./shortcuts-store');
@@ -921,19 +921,92 @@ function createSubTabView(partition, existingWebContents) {
  */
 function offerLoginOnTab(host, tab, url) {
   const wc = tab && tab.view && tab.view.webContents;
-  if (!wc || wc.isDestroyed()) return;
-  const state = tabStateOf(host);
-  const partition = tab.partition || (state && state.partition) || '';
-  try {
-    require('./session-router').attachLoginSessionOffer(
-      wc,
-      partition,
-      () => (host && !host.isDestroyed() ? host : null),
-      url || tab.url
-    );
-  } catch {
-    /* el login sigue mostrándose si el aviso de usuario no se pudo enganchar */
-  }
+  if (!wc || wc.isDestroyed() || wc.__inplaizeProfileOfferAttached) return;
+  wc.__inplaizeProfileOfferAttached = true;
+  const router = require('./session-router');
+
+  let lastPageUrl = url && !router.isAuthUrl(url) ? String(url) : '';
+  /** Un aviso por sitio y pestaña: si el usuario dice que no, no insistimos. */
+  const asked = new Set();
+  let busy = false;
+
+  /**
+   * @param {'login' | 'no-access'} reason
+   * @param {string} currentUrl
+   */
+  const offer = async (reason, currentUrl) => {
+    const domain = router.baseDomainOf(currentUrl);
+    if (!domain || asked.has(domain) || busy) return;
+    asked.add(domain);
+    busy = true;
+    try {
+      const state = tabStateOf(host);
+      if (!state || !state.tabs.has(tab.id)) return;
+      const partition = tab.partition || state.partition;
+      const choices = await router.sessionChoicesForUrl(currentUrl, partition);
+      if (!choices.length || wc.isDestroyed() || host.isDestroyed()) return;
+
+      const { askChoice } = require('./choice-prompt');
+      const { choiceId, remember } = await askChoice({
+        hostWindow: host,
+        message:
+          reason === 'no-access'
+            ? 'Esta cuenta no tiene acceso'
+            : 'Esta pestaña no tiene sesión iniciada',
+        detail: `¿Querés abrir ${domain} con alguno de tus perfiles?`,
+        choices,
+        cancelLabel: reason === 'no-access' ? 'Seguir acá' : 'Usar usuario y contraseña',
+        rememberLabel: 'Recordar para este sitio',
+      });
+      if (!choiceId || host.isDestroyed()) return;
+
+      const destination =
+        (reason === 'login' && router.destinationFromAuthUrl(currentUrl)) || lastPageUrl || currentUrl;
+      if (remember) router.saveDomainChoice(router.baseDomainOf(destination) || domain, choiceId);
+
+      const current = tabStateOf(host);
+      if (!current || !current.tabs.has(tab.id)) return;
+      const wasActive = current.activeId === tab.id;
+      openSubTabInHost(host, destination, { partition: choiceId, background: !wasActive }).catch(() => {});
+      closeHostTab(host, tab.id);
+    } catch {
+      /* si el aviso falla, la página queda como estaba */
+    } finally {
+      busy = false;
+    }
+  };
+
+  wc.on('did-navigate', (_e, navUrl) => {
+    if (!navUrl) return;
+    if (!router.isAuthUrl(navUrl)) {
+      lastPageUrl = navUrl;
+      return;
+    }
+    if (tab.adopted && router.isOAuthPopupUrl(navUrl)) return;
+    offer('login', navUrl);
+  });
+
+  wc.on('did-finish-load', () => {
+    let pageUrl = '';
+    try {
+      pageUrl = wc.getURL();
+    } catch {
+      return;
+    }
+    if (!/^https:\/\/(docs|drive)\.google\.com\//i.test(pageUrl)) return;
+    wc.executeJavaScript(
+      `(() => {
+        const t = (document.body && document.body.innerText) || '';
+        if (t.length > 2000) return false;
+        return /Necesit[aá]s acceso|You need access|Solicitar acceso|Request access/i.test(t);
+      })()`,
+      true
+    )
+      .then((noAccess) => {
+        if (noAccess) offer('no-access', pageUrl);
+      })
+      .catch(() => {});
+  });
 }
 
 /**
@@ -1221,9 +1294,18 @@ function registerDetachedFrameIpc() {
         const s = findShortcutById(list, id);
         if (!s) return false;
         const { openShortcut } = require('./open-shortcut');
+        // #region clic-trabado
+        const t0 = Date.now();
         await openShortcut(s);
+        require('./logger').log(`[clic] activate ${s.name || id} desde ${win.__usualDeskShortcutLabel || '?'}: ${Date.now() - t0}ms`);
+        // #endregion
         return true;
       }
+      // #region clic-trabado
+      case 'debug-log':
+        require('./logger').log(`[clic] ${String(arg || '').slice(0, 200)} (en ${win.__usualDeskShortcutLabel || '?'})`);
+        return true;
+      // #endregion
       case 'close-tab': {
         const mk = String(arg || '');
         if (!mk) return false;
@@ -1451,6 +1533,20 @@ function hidePageOpenLoader(host) {
   if (!host || host.isDestroyed()) return;
   host.webContents
     .executeJavaScript(`window.__setPageOpenLoader && window.__setPageOpenLoader(null)`, true)
+    .catch(() => {});
+}
+
+/**
+ * El estado queda guardado en la ventana: si el HTML del marco todavía no
+ * cargó, se vuelve a aplicar cuando termina.
+ * @param {Electron.BrowserWindow} host
+ * @param {boolean} on
+ */
+function setPageBootBar(host, on) {
+  if (!host || host.isDestroyed()) return;
+  host.__usualDeskPageBooting = !!on;
+  host.webContents
+    .executeJavaScript(`window.__setPageBootBar && window.__setPageBootBar(${on ? 'true' : 'false'})`, true)
     .catch(() => {});
 }
 
@@ -1800,10 +1896,24 @@ function repaintHostsAfterOcclusion() {
 const BOOT_POLL_MS = 2500;
 const BOOT_RELOAD_AFTER_MS = 6500;
 const BOOT_GIVE_UP_MS = 45000;
+const BOOT_OFFLINE_POLL_MS = 3000;
 
 /** Pocos nodos y casi sin texto: el documento existe pero la aplicación no arrancó. */
 function pageBooted(dom) {
   return !!dom && (dom.text > 150 || dom.kids > 90);
+}
+
+/** Errores de red de Chromium (-100 a -199): sin internet, DNS, conexión caída. */
+function isNetworkLoadError(code) {
+  return (code <= -100 && code > -200) || code === -21 || code === -7;
+}
+
+function networkOnline() {
+  try {
+    return net.isOnline();
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -1814,6 +1924,9 @@ function pageBooted(dom) {
  * ventana oculta, Chromium congela los timers del arranque y la página se
  * queda en el cascarón de carga. Ese cascarón no avanza solo; cerrar y volver
  * a abrir lo resuelve, y una sola recarga hace lo mismo.
+ *
+ * Si arrancó sin internet, la recarga no sirve hasta que vuelva la red: se
+ * espera la conexión y recién ahí se recarga, sin plazo.
  * @param {Electron.BrowserWindow} host
  * @param {Electron.WebContents} wc
  */
@@ -1821,19 +1934,48 @@ function watchSplashBoot(host, wc) {
   if (!wc || wc.__usualDeskSplashWatch) return;
   wc.__usualDeskSplashWatch = true;
   let since = Date.now();
+  let sawOffline = !networkOnline();
+  wc.on('did-fail-load', (_event, errorCode, _desc, _url, isMainFrame) => {
+    if (isMainFrame !== false && isNetworkLoadError(errorCode)) sawOffline = true;
+  });
   const armThrottle = () => {
+    setPageBootBar(host, false);
     try {
       if (wc && !wc.isDestroyed()) wc.setBackgroundThrottling(true);
     } catch {
       /* noop */
     }
   };
+  let lastNetReloadAt = 0;
+  let netReloads = 0;
+  const reloadOnceOnline = () => {
+    if (!host || host.isDestroyed() || !wc || wc.isDestroyed()) return;
+    const wait = lastNetReloadAt + Math.min(60000, 5000 * 2 ** netReloads) - Date.now();
+    if (!networkOnline() || wait > 0) {
+      setTimeout(reloadOnceOnline, Math.max(BOOT_OFFLINE_POLL_MS, wait));
+      return;
+    }
+    lastNetReloadAt = Date.now();
+    netReloads += 1;
+    sawOffline = false;
+    since = Date.now();
+    require('./logger').log('Volvió la conexión: recargando la página que no había arrancado');
+    try {
+      wc.setBackgroundThrottling(false);
+    } catch {
+      /* noop */
+    }
+    wc.reload();
+    setTimeout(check, BOOT_POLL_MS);
+  };
   const again = () => {
     if (Date.now() - since < BOOT_GIVE_UP_MS) setTimeout(check, BOOT_POLL_MS);
+    else if (sawOffline) setTimeout(reloadOnceOnline, BOOT_OFFLINE_POLL_MS);
     else armThrottle();
   };
   const check = () => {
     if (!host || host.isDestroyed() || !wc || wc.isDestroyed()) return;
+    if (!networkOnline()) sawOffline = true;
     let pageHost = '';
     try {
       const url = wc.getURL();
@@ -1854,6 +1996,12 @@ function watchSplashBoot(host, wc) {
         const waited = Date.now() - since;
         if (pageBooted(dom)) {
           armThrottle();
+          return;
+        }
+        // Solo si de verdad tarda: en las que arrancan rápido la barra parpadeaba en cada apertura.
+        if (!host.__usualDeskPageBooting) setPageBootBar(host, true);
+        if (sawOffline && networkOnline()) {
+          reloadOnceOnline();
           return;
         }
         if (waited >= BOOT_RELOAD_AFTER_MS && !wc.__usualDeskSplashReload) {
@@ -2015,6 +2163,7 @@ async function createDetachedWebHostWindow(shortcut, mapKey, partition) {
     revealDetachedHost(host);
     sendMaximized();
     paintPageOpenLoader(host).catch(() => {});
+    setPageBootBar(host, !!host.__usualDeskPageBooting);
 
     try {
       host.webContents.send('detached-chrome', buildDetachedChromePayload(mapKey));

@@ -239,7 +239,22 @@ function renderChrome(payload) {
     applyStripBadge(btn, it.id);
 
     let ignoreClickUntil = 0;
+    // #region clic-trabado
+    btn.addEventListener('pointerdown', (e) => {
+      api.frameAction('debug-log', `pointerdown ${name} boton=${e.button} activo=${btn.classList.contains('is-active')}`).catch(() => {});
+    });
+    // #endregion
     btn.addEventListener('click', () => {
+      // #region clic-trabado
+      const dbgBranch = Date.now() < ignoreClickUntil
+        ? 'ignorado (gesto reciente)'
+        : isWorkspace
+          ? 'workspace'
+          : btn.classList.contains('is-active')
+            ? !shortcutOnMain && shortcutMainTabId ? 'volver a pestaña principal' : 'mostrar/ocultar barra URL'
+            : 'activate';
+      api.frameAction('debug-log', `click ${name} -> ${dbgBranch}`).catch(() => {});
+      // #endregion
       if (Date.now() < ignoreClickUntil) return;
       if (isWorkspace) {
         if (focusModeState.active && !it.isFocusMember && api.exitFocusMode) {
@@ -1365,6 +1380,11 @@ window.__setPageOpenLoader = function setPageOpenLoader(payload) {
   const el = document.getElementById('page-open-loader');
   if (!el) return;
   el.hidden = !payload;
+};
+
+window.__setPageBootBar = function setPageBootBar(on) {
+  const el = document.getElementById('page-boot-bar');
+  if (el) el.hidden = !on;
 };
 
 document.getElementById('strip-add-new')?.addEventListener('click', () => {

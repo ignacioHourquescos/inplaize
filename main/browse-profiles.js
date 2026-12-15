@@ -730,6 +730,24 @@ function hideChromeProfile(directory) {
   refreshChromeRail();
 }
 
+/**
+ * Después de importar, los perfiles de Chrome que el usuario no eligió dejan de
+ * ofrecerse en el riel. Siguen disponibles desde el + (hiddenChromeProfiles).
+ * @param {string[]} keepDirectories carpetas de Chrome que sí se importaron
+ */
+function hideChromeProfilesExcept(keepDirectories) {
+  const keep = new Set((keepDirectories || []).map((d) => String(d || '')));
+  const toHide = importableChromeProfiles()
+    .map((c) => c.directory)
+    .filter((d) => d && !keep.has(d));
+  if (!toHide.length) return;
+  const store = loadStore();
+  const hidden = new Set(store.hiddenChrome);
+  for (const d of toHide) hidden.add(d);
+  saveStore({ ...store, hiddenChrome: [...hidden] });
+  refreshChromeRail();
+}
+
 /** @param {string} partition */
 function isHiddenPartition(partition) {
   return !!partition && loadStore().hidden.includes(partition);
@@ -790,6 +808,7 @@ module.exports = {
   createAccountPartition,
   removeProfile,
   hideChromeProfile,
+  hideChromeProfilesExcept,
   hiddenProfiles,
   isHiddenPartition,
   unhideProfile,
