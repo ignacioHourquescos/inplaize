@@ -35,8 +35,16 @@
   let onPointerDown = null;
   let onKey = null;
   let onResize = null;
-  /** @type {string[] | null} keys del riel horizontal; null = default (primeras VISIBLE). */
+  /**
+   * Keys del riel horizontal; null = default (primeras VISIBLE). Se guarda en
+   * main y llega con el estado: si viviera solo en esta ventana, cada ventana
+   * mostraría perfiles distintos.
+   * @type {string[] | null}
+   */
   let railShownKeys = null;
+  /** Lo último que mandó esta ventana, hasta que vuelve con el estado. */
+  let pendingShown = null;
+  let pendingShownTimer = 0;
 
   function itemKey(item) {
     return item && item.key != null && item.key !== '' ? String(item.key) : '';
@@ -93,6 +101,31 @@
     return { visible, overflow: list.filter((item) => !shown.has(item)) };
   }
 
+  /** @param {unknown} keys `railShown` del estado de main */
+  function adoptShown(keys) {
+    const next = Array.isArray(keys) ? keys.map((k) => String(k || '')).filter(Boolean) : null;
+    const sig = JSON.stringify(next);
+    if (pendingShown != null) {
+      if (sig !== pendingShown) return;
+      pendingShown = null;
+      window.clearTimeout(pendingShownTimer);
+    }
+    railShownKeys = next;
+  }
+
+  function persistShown() {
+    const api = [global.usualDesk, global.usualDeskShell, global.usualDeskDetached].find(
+      (candidate) => candidate && typeof candidate.looseNavSetRailShown === 'function',
+    );
+    if (!api) return;
+    pendingShown = JSON.stringify(railShownKeys);
+    window.clearTimeout(pendingShownTimer);
+    pendingShownTimer = window.setTimeout(() => {
+      pendingShown = null;
+    }, 2000);
+    api.looseNavSetRailShown(railShownKeys).catch(() => {});
+  }
+
   function seedShownFromItems(items) {
     if (railShownKeys != null) return;
     railShownKeys = (Array.isArray(items) ? items : [])
@@ -108,6 +141,7 @@
     if (railShownKeys == null) railShownKeys = [];
     if (!railShownKeys.includes(k)) return false;
     railShownKeys = railShownKeys.filter((x) => x !== k);
+    persistShown();
     return true;
   }
 
@@ -122,6 +156,7 @@
     if (railShownKeys.length > max) {
       railShownKeys = railShownKeys.slice(railShownKeys.length - max);
     }
+    persistShown();
     return true;
   }
 
@@ -662,6 +697,7 @@
 
   global.UsualDeskProfileRail = {
     VISIBLE,
+    adoptShown,
     pickVisible,
     menuItems,
     sortByOrder,

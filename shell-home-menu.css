@@ -54,7 +54,7 @@
 }
 
 .dock-home-menu-btn:focus-visible {
-  outline: 2px solid var(--accent, #7c6cff);
+  outline: 2px solid var(--accent, #80868b);
   outline-offset: -2px;
 }
 
@@ -297,7 +297,7 @@ html.shell-menu-host .dock-home-menu-drawer {
 }
 
 .dock-home-menu-item:focus-visible {
-  outline: 2px solid var(--accent, #7c6cff);
+  outline: 2px solid var(--accent, #80868b);
   outline-offset: -2px;
 }
 

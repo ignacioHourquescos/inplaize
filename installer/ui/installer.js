@@ -6,7 +6,8 @@
  * El .exe que se baja de la web es chico: abre esta ventana y recién al
  * apretar "Comenzar" descarga la app. Mientras baja, la computadora del
  * onboarding (la misma, `UsualDeskOnboarding.createMonitor`) muestra cómo
- * funciona inplaize. Al terminar se abre la app, que arranca con su tour.
+ * funciona inplaize. Al terminar se abre la app, que arranca con su tour en un
+ * modal de la misma medida y disposición que esta ventana.
  *
  * Con el programa (installer/Installer.cs) se habla por mensajes:
  *   de acá para allá   'ready' | 'install' | 'retry' | 'open-full'
@@ -297,7 +298,7 @@
     fx.dataset.show = spot ? group : '';
   }
 
-  /** Foco: esa app queda con el marco violeta y las demás, apagadas de color y en silencio. */
+  /** Foco: esa app queda con el marco azul grisáceo y las demás, apagadas de color y en silencio. */
   function setFocus(name) {
     const target = name ? iconEl(name) : null;
     iconsEl.querySelectorAll('img').forEach((img) => img.classList.toggle('is-focus', img === target));
@@ -371,7 +372,7 @@
   // Los pasos, uno debajo del otro: el título de cada uno y, plegada, su frase.
   const stepsEl = $('steps');
   stepsEl.innerHTML = SLIDES.map((slide) => (
-    `<li><h2>${slide.title}</h2><div class="setup-step-body"><p>${slide.body}</p></div></li>`
+    `<li><h2>${slide.title}</h2><div class="onb-step-body"><p>${slide.body}</p></div></li>`
   )).join('');
   const stepEls = Array.from(stepsEl.children);
 
@@ -462,7 +463,7 @@
     if (phase === 'launching') {
       stopTour();
       setState('done');
-      setCopy('Listo, ya está instalado', 'Se abre inplaize con un recorrido corto para dejarlo a\u00a0tu\u00a0gusto.');
+      setCopy('Listo, ya está instalado', 'Ahora, tres pasos cortos para dejarlo a\u00a0tu\u00a0gusto.');
       setStatus('Abriendo inplaize…', '', false);
       barFill.style.width = '100%';
     }

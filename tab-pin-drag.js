@@ -31,6 +31,10 @@
   }
 
   function clearMarks(strip) {
+    document.querySelectorAll('.tab-pin-placeholder').forEach((el) => el.remove());
+    document.querySelectorAll('.has-pin-placeholder').forEach((el) => {
+      el.classList.remove('has-pin-placeholder');
+    });
     if (!strip) return;
     strip.classList.remove('is-tab-drop', 'is-tab-insert-end');
     strip.querySelectorAll('.is-tab-insert-before, .is-tab-stack').forEach((el) => {
@@ -69,35 +73,70 @@
     return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
   }
 
-  function markInsert(strip, index) {
-    clearMarks(strip);
-    strip.classList.add('is-tab-drop');
-    const items = shortcutNodes(strip);
-    if (index >= items.length) {
-      strip.classList.add('is-tab-insert-end');
-      return;
-    }
-    const el = items[index];
-    const cell = el.closest('.shell-shortcut-cell');
-    (cell || el).classList.add('is-tab-insert-before');
-  }
-
-  function ghostFrom(tab, page) {
-    const ghost = document.createElement('div');
-    ghost.className = 'tab-pin-ghost';
+  function iconFrom(tab, page, letterClass) {
     const img = tab.querySelector('img');
     if (img && img.src) {
       const icon = document.createElement('img');
       icon.src = img.src;
       icon.alt = '';
-      ghost.appendChild(icon);
-    } else {
-      const letter = document.createElement('span');
-      letter.className = 'tab-pin-ghost-letter';
-      const seed = page.title || page.url || '?';
-      letter.textContent = seed.trim().charAt(0).toUpperCase() || '?';
-      ghost.appendChild(letter);
+      return icon;
     }
+    const letter = document.createElement('span');
+    letter.className = letterClass;
+    const seed = page.title || page.url || '?';
+    letter.textContent = seed.trim().charAt(0).toUpperCase() || '?';
+    return letter;
+  }
+
+  function placeholderFrom(tab, page) {
+    const box = document.createElement('div');
+    box.className = 'tab-pin-placeholder';
+    box.setAttribute('aria-hidden', 'true');
+    box.appendChild(iconFrom(tab, page, 'tab-pin-placeholder-letter'));
+    return box;
+  }
+
+  /** El cuadradito de vista previa no debe correr los accesos mientras medimos. */
+  function measureWithout(placeholder, fn) {
+    const attached = placeholder && placeholder.isConnected;
+    if (attached) placeholder.style.display = 'none';
+    try {
+      return fn();
+    } finally {
+      if (attached) placeholder.style.display = '';
+    }
+  }
+
+  function markInsert(strip, index, placeholder) {
+    clearMarks(strip);
+    strip.classList.add('is-tab-drop');
+    if (!placeholder) return;
+    const items = shortcutNodes(strip);
+    if (items.length === 0) {
+      const hint = strip.querySelector('.strip-pin-empty, .shortcut-strip-empty');
+      if (hint && hint.classList.contains('strip-pin-empty')) {
+        hint.classList.add('has-pin-placeholder');
+        hint.prepend(placeholder);
+      } else if (hint) {
+        hint.before(placeholder);
+      } else {
+        strip.prepend(placeholder);
+      }
+      return;
+    }
+    if (index >= items.length) {
+      const last = items[items.length - 1];
+      (last.closest('.shell-shortcut-cell') || last).after(placeholder);
+      return;
+    }
+    const el = items[index];
+    (el.closest('.shell-shortcut-cell') || el).before(placeholder);
+  }
+
+  function ghostFrom(tab, page) {
+    const ghost = document.createElement('div');
+    ghost.className = 'tab-pin-ghost';
+    ghost.appendChild(iconFrom(tab, page, 'tab-pin-ghost-letter'));
     const title = document.createElement('span');
     title.className = 'tab-pin-ghost-title';
     title.textContent = page.title || page.url;
@@ -191,6 +230,7 @@
         drag.tab.classList.add('is-pin-source');
         document.documentElement.classList.add('is-tab-pin-drag');
         drag.ghost = ghostFrom(drag.tab, drag.page);
+        drag.placeholder = placeholderFrom(drag.tab, drag.page);
         try {
           drag.tab.setPointerCapture(drag.pointerId);
         } catch {
@@ -206,12 +246,17 @@
         clearMarks(strip);
         drag.index = 0;
         drag.ontoId = '';
+        drag.placed = -1;
         return;
       }
-      const stackEl = stackTarget(strip, ev.clientX, ev.clientY);
+      const { stackEl, index } = measureWithout(drag.placeholder, () => ({
+        stackEl: stackTarget(strip, ev.clientX, ev.clientY),
+        index: indexAt(strip, ev.clientX),
+      }));
       if (stackEl && stackEl.dataset.shortcutId) {
         drag.ontoId = stackEl.dataset.shortcutId;
-        drag.index = indexAt(strip, ev.clientX);
+        drag.index = index;
+        drag.placed = -1;
         clearMarks(strip);
         strip.classList.add('is-tab-drop');
         const cell = stackEl.closest('.shell-shortcut-cell');
@@ -219,8 +264,10 @@
         return;
       }
       drag.ontoId = '';
-      drag.index = indexAt(strip, ev.clientX);
-      markInsert(strip, drag.index);
+      drag.index = index;
+      if (drag.placed === index && drag.placeholder.isConnected) return;
+      drag.placed = index;
+      markInsert(strip, index, drag.placeholder);
     }
 
     function onUp(ev) {
@@ -259,6 +306,8 @@
         index: 0,
         ontoId: '',
         ghost: null,
+        placeholder: null,
+        placed: -1,
       };
       /* Antes de entrar a la franja: si sigue en drag, Electron se lleva el puntero. */
       document.documentElement.classList.add('is-tab-pin-armed');

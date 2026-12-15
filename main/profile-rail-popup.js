@@ -93,7 +93,7 @@ function showProfileRailPopup(host, payload, onReorder) {
   if (!items.length) return Promise.resolve(null);
 
   const content = host.getContentBounds();
-  // Ancho que manda el renderer (logo → línea violeta); sin tope chico que lo achique distinto en cada ventana.
+  // Ancho que manda el renderer (logo → línea de acento); sin tope chico que lo achique distinto en cada ventana.
   const width = Math.max(180, Math.min(content.width, Math.round(Number(payload.width) || 280)));
   const x = content.x + Math.max(0, Math.round(Number(payload.x) || 0));
   const y = content.y + Math.max(0, Math.round(Number(payload.y) || 0));

@@ -8,8 +8,9 @@
  * El overlay es solo visual (`pointer-events: none`); el target queda
  * interactuable normalmente. El bocadillo captura sus propios clics.
  *
- * Todo el tour vive en un modal del 80% del ancho y del alto. El fondo
- * queda visible alrededor; no hay spotlight sobre la interfaz.
+ * El tour vive en un modal con la medida y la disposición de la ventana del
+ * instalador (installer/ui): al terminar de instalar sigue en la misma
+ * pantalla. El fondo queda visible alrededor; no hay spotlight sobre la interfaz.
  *
  * Los tres primeros pasos comparten una computadora (el monitor), que se arma
  * una sola vez y pasa de un paso al otro. Arriba va el monitor y abajo lo
@@ -115,9 +116,9 @@
       id: 'hotkey',
       /** El teclado y la computadora, juntos: cada apretada muestra o esconde inplaize. */
       kind: 'modal',
-      title: 'Tu atajo mágico',
+      title: 'Un escritorio en paralelo, siempre con las cosas en su lugar',
       stepperLabel: 'Atajo mágico',
-      body: 'Apretalo para que aparezca y desaparezca inplaize.',
+      body: 'Apretá Ctrl + Alt + D para abrirlo y cerrarlo.',
       keyboardKeys: ['Ctrl', 'Alt', 'D'],
       primaryLabel: 'Siguiente',
     },
@@ -671,6 +672,15 @@
     if (!state.bubbleEl) return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    if (state.bubbleEl.classList.contains('is-framed')) {
+      // El marco queda centrado por CSS; acá solo se achica si no entra (la misma cuenta que FitFactor en Installer.cs).
+      const fit = Math.max(0.5, Math.min(1, (vw - 48) / FRAME_WIDTH, (vh - 80) / FRAME_HEIGHT));
+      state.bubbleEl.dataset.placement = 'center';
+      state.bubbleEl.style.left = '';
+      state.bubbleEl.style.top = '';
+      state.bubbleEl.style.setProperty('--onb-fit', String(fit));
+      return;
+    }
     const bw = state.bubbleEl.offsetWidth || 360;
     const bh = state.bubbleEl.offsetHeight || 200;
     state.bubbleEl.dataset.placement = 'center';
@@ -716,8 +726,17 @@
 
   /** ---------------- Monitor: la computadora de los tres primeros pasos ---------------- */
 
-  /** Pasos que muestran el monitor. Es el mismo en los tres: se arma una vez y se mueve de lugar. */
-  const MONITOR_STEPS = ['welcome', 'personalize', 'hotkey'];
+  /** Pasos que muestran el monitor. Es el mismo en todos: se arma una vez y se mueve de lugar. */
+  const MONITOR_STEPS = ['welcome', 'personalize', 'hotkey', 'pick-profile'];
+
+  /**
+   * Pasos que van en el marco del instalador: misma medida que su ventana
+   * (installer/Installer.cs) y la misma disposición, así al terminar de
+   * instalar el tour sigue en lo que parece la misma pantalla.
+   */
+  const FRAMED_STEPS = ['hotkey', 'import-sessions', 'pick-profile'];
+  const FRAME_WIDTH = 1120;
+  const FRAME_HEIGHT = 700;
   /** Barra del paso del atajo si no se eligió ninguna app (por ejemplo, al abrir ese paso suelto). */
   const FALLBACK_BAR = ['gmail.png', 'whatsapp.png', 'dirve.png'].map((file) => `assets/icons/${file}`);
   /** La app que muestra la computadora en la bienvenida: una sesión de WhatsApp. */
@@ -989,13 +1008,13 @@
     mon.querySelectorAll('.onboarding-dockbar-icons img.is-active').forEach((img) => img.classList.remove('is-active'));
   }
 
-  /** El cursor propio: la flecha violeta que reemplaza al del sistema sobre la pantalla. */
+  /** El cursor propio: la flecha azul grisácea que reemplaza al del sistema sobre la pantalla. */
   function monitorCursorMarkup() {
     return (
       '<div class="onb-cursor is-home" aria-hidden="true">' +
         '<span class="onb-cursor-ripple"></span>' +
         '<svg class="onb-cursor-art" viewBox="4.2 2 15.8 19.6" aria-hidden="true">' +
-          '<path d="M5.5 3.2l13.2 9.4-6 1.1 2.4 6.1-2.3.9-2.4-6.2-5 4.2z" fill="#7c6cff" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>' +
+          '<path d="M5.5 3.2l13.2 9.4-6 1.1 2.4 6.1-2.3.9-2.4-6.2-5 4.2z" fill="#6c819c" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/>' +
         '</svg>' +
       '</div>'
     );
@@ -1169,7 +1188,7 @@
     const chosen = chosenAppIcons();
     // En la bienvenida la computadora ya se ve funcionando: la barra arranca con todas las apps y una sola ventana.
     if (id === 'welcome') return allAppIcons();
-    if (id === 'hotkey' && chosen.length === 0) return FALLBACK_BAR.slice();
+    if ((id === 'hotkey' || id === 'pick-profile') && chosen.length === 0) return FALLBACK_BAR.slice();
     return chosen;
   }
 
@@ -1237,17 +1256,8 @@
       ? !state.welcomeRevealed
       : (step.id === 'hotkey' && !state.hotkeyDockShown);
     el.classList.toggle('is-dock-hidden', hideDock);
-    // Paso del atajo: el cursor propio y los íconos de la barra se pueden tocar.
-    const interactive = step.id === 'hotkey' && !state.hotkeyCapturing;
-    const wasInteractive = el.classList.contains('is-interactive');
-    el.classList.toggle('is-interactive', interactive);
-    if (!interactive) {
-      // En la bienvenida la ventana ya muestra una sesión de WhatsApp (se arma abajo, con la barra lista).
-      if (step.id !== 'welcome') resetDeskPreview(el);
-      if (typeof el.__onbCursorHome === 'function') el.__onbCursorHome();
-    } else if (!wasInteractive && typeof el.__onbCursorArrive === 'function') {
-      el.__onbCursorArrive();
-    }
+    // En la bienvenida la ventana ya muestra una sesión de WhatsApp (se arma abajo, con la barra lista).
+    if (step.id !== 'welcome') resetDeskPreview(el);
     // Sin esto, los íconos que se van no tienen estilo previo y desaparecen de golpe.
     void el.offsetWidth;
     syncMonitorBar(true);
@@ -1319,6 +1329,27 @@
     );
   }
 
+  /**
+   * Los pasos del tour uno debajo del otro, como los del instalador: el actual
+   * con su barra prendida y, debajo del título, `content` (las teclas y la frase).
+   */
+  function renderFramedSteps(current, content) {
+    const currentIndex = STEPS.indexOf(current);
+    const items = STEPS.filter((s) => s.stepperLabel).map((s) => {
+      const index = STEPS.indexOf(s);
+      if (index === currentIndex) {
+        return (
+          '<li class="is-on" aria-current="step">' +
+            `<h2>${escapeHtml(s.title)}</h2>` +
+            `<div class="onb-step-body"><div>${content}</div></div>` +
+          '</li>'
+        );
+      }
+      return `<li${index < currentIndex ? ' class="is-done"' : ''}><h2>${escapeHtml(s.title)}</h2></li>`;
+    }).join('');
+    return `<ol class="onb-steps onb-frame-steps">${items}</ol>`;
+  }
+
   function renderBubble(step) {
     const bubble = ensureBubble();
     bubble.dataset.stepId = step.id;
@@ -1356,13 +1387,19 @@
     // El texto de la acción y el botón se turnan: los dos viven en el pie y la
     // clase `is-pending` decide cuál se ve, así no hay que rearmar el bocadillo.
     const hintCopy = pendingActionCopy(step);
-    // Las manitos cuentan las apretadas al lado del texto del pie.
+    const framed = FRAMED_STEPS.includes(step.id);
+    // Las manitos cuentan las apretadas al lado del texto del pie. En el modal
+    // van debajo de las teclas del atajo, y el pie queda solo para los botones.
     const counter = step.id === 'hotkey' && showHotkeyCounter() ? renderHotkeyCounter() : '';
-    const hint = primary && (step.id === 'personalize' || step.id === 'hotkey')
+    const triesInHeader = framed && Boolean(counter);
+    const pendingStep = Boolean(primary) && (step.id === 'personalize' || step.id === 'hotkey');
+    const hintText = escapeHtml(hintCopy || (triesInHeader ? 'Listo' : ''));
+    const pendingHint = pendingStep
       ? (counter
-        ? `<div class="onboarding-action-pending"><p class="onboarding-action-hint">${escapeHtml(hintCopy)}</p>${counter}</div>`
-        : `<p class="onboarding-action-hint">${escapeHtml(hintCopy)}</p>`)
+        ? `<div class="onboarding-action-pending"><p class="onboarding-action-hint">${hintText}</p>${counter}</div>`
+        : `<p class="onboarding-action-hint">${hintText}</p>`)
       : '';
+    const hint = triesInHeader ? '' : pendingHint;
     const back = stepIndex > FIRST_STEP
       ? `<button type="button" class="onboarding-btn-secondary" data-onboarding-action="back">Atrás</button>`
       : '';
@@ -1395,26 +1432,34 @@
       ? ''
       : `<h3 class="onboarding-bubble-title">${escapeHtml(title)}</h3>`;
     const titleKeys = step.id === 'hotkey' ? renderHotkeyTitleKeys() : '';
+    const header = framed
+      ? renderFramedSteps(step, body + titleKeys + (triesInHeader ? pendingHint : ''))
+      : `${stepper}${headerTitle}${titleKeys}${body}`;
+    const brand = framed
+      ? '<div class="onboarding-welcome-brand onb-frame-brand" aria-hidden="true">' +
+          '<span class="onboarding-welcome-mark"></span>' +
+          '<span class="onboarding-welcome-name">inplaize</span>' +
+        '</div>'
+      : '';
     const pane = `
       ${closeButton}
+      ${brand}
       <header class="onboarding-bubble-header">
-        ${stepper}
-        ${headerTitle}
-        ${titleKeys}
-        ${body}
+        ${header}
       </header>
       <div class="onboarding-bubble-main">
         ${stage}
       </div>
       <footer class="onboarding-bubble-footer">
-        <div class="onboarding-bubble-actions${hint && hintCopy ? ' is-pending' : ''}">
+        <div class="onboarding-bubble-actions${pendingStep && hintCopy ? ' is-pending' : ''}">
           ${back}
           ${hint}
           ${primary}
         </div>
       </footer>
     `;
-    bubble.classList.toggle('has-stepper', Boolean(stepper));
+    bubble.classList.toggle('has-stepper', Boolean(stepper) && !framed);
+    bubble.classList.toggle('is-framed', framed);
     // El monitor no se vuelve a crear: se saca antes de pisar el contenido y se pone de nuevo.
     detachMonitor();
     bubble.innerHTML = pane;
@@ -1492,7 +1537,7 @@
   }
 
   /**
-   * Demo del click derecho: el icono queda en foco (marco violeta) y el
+   * Demo del click derecho: el icono queda en foco (marco azul grisáceo) y el
    * de al lado se silencia.
    */
   function renderFocusGesture() {
@@ -1686,12 +1731,13 @@
     if (!actions || !hint) return;
     const copy = pendingActionCopy(STEPS[state.step]);
     if (copy) hint.textContent = copy;
+    else if (!actions.contains(hint)) hint.textContent = 'Listo';
     actions.classList.toggle('is-pending', Boolean(copy));
   }
 
   function hotkeyBody() {
     if (state.hotkeyCapturing) return 'Apretá las tres teclas del nuevo atajo, de a una.';
-    return 'Apretalo para que aparezca y desaparezca inplaize.';
+    return `Apretá ${state.hotkeyKeys.join(' + ')} para abrirlo y cerrarlo.`;
   }
 
   /**
@@ -1757,28 +1803,6 @@
   /** Índice del paso del atajo. */
   function hotkeyStepIndex() {
     return STEPS.findIndex((s) => s.id === 'hotkey');
-  }
-
-  let guideMouseTimer = 0;
-
-  /**
-   * Lleva el mouse real al centro de la pantalla de la computadora, que es donde
-   * la flecha violeta arranca. Si el mouse ya está encima, no se toca.
-   */
-  function guideMouseToMonitor(delayMs) {
-    if (guideMouseTimer) clearTimeout(guideMouseTimer);
-    guideMouseTimer = setTimeout(() => {
-      guideMouseTimer = 0;
-      if (!isHotkeyStep() || state.hotkeyCapturing) return;
-      if (!window.usualDesk || typeof window.usualDesk.moveOnboardingCursor !== 'function') return;
-      const screenEl = state.bubbleEl && state.bubbleEl.querySelector('.onboarding-monitor-screen');
-      if (!screenEl || screenEl.matches(':hover')) return;
-      const r = screenEl.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      window.usualDesk
-        .moveOnboardingCursor({ x: r.left + r.width / 2, y: r.top + r.height / 2, ms: 650 })
-        .catch(() => {});
-    }, delayMs);
   }
 
   function hotkeySlots() {
@@ -2246,7 +2270,6 @@
     }
 
     renderBubble(step);
-    if (step.id === 'hotkey') guideMouseToMonitor(450);
     // Render inicial: dejamos que el navegador layoute y luego posicionamos.
     requestAnimationFrame(() => {
       reflowCurrentStep();
@@ -2400,7 +2423,6 @@
       syncActionHint();
       const monitor = state.bubbleEl && state.bubbleEl.querySelector('.onboarding-monitor');
       if (monitor) monitor.classList.toggle('is-dock-hidden', !state.hotkeyDockShown);
-      if (state.hotkeyDockShown) guideMouseToMonitor(120);
     });
     state.sidebarStateListenerArmed = true;
   }

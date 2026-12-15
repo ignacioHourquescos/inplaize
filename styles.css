@@ -19,20 +19,20 @@ html {
   --bg-card-hover: #e5e7eb;
   --text-primary: #1a1a2e;
   --text-secondary: #6b7280;
-  --accent: #4f46e5;
+  --accent: #5f6368;
   --accent-hover: #4338ca;
   --border: #e5e7eb;
   --danger: #ef4444;
   --radius: 12px;
   --transition: 0.2s ease;
   --sidebar-width: 272px;
-  --edge-gradient-top: #7c3aed;
+  --edge-gradient-top: #5f6368;
   --edge-gradient-bottom: #2563eb;
   --edge-hit-width: 12px;
   --edge-line-width: 3px;
-  /* Indicador del icono que estás editando (borde violeta en la barra) */
-  --shortcut-edit-tab: #7c6cff;
-  --shortcut-edit-glow: rgba(124, 108, 255, 0.55);
+  /* Indicador del icono que estás editando (borde de acento en la barra) */
+  --shortcut-edit-tab: #80868b;
+  --shortcut-edit-glow: rgba(128, 134, 139, 0.55);
   /* Lima de marca (CTA “Generar acceso…”, borde de foco). */
   --secondary: #c8f542;
 }
@@ -70,7 +70,7 @@ body {
   pointer-events: none;
 }
 
-/* ---- Indicador lateral (degradado violeta → azul) ---- */
+/* ---- Indicador lateral (degradado del acento) ---- */
 
 #toggle-area {
   position: absolute;
@@ -663,7 +663,7 @@ html[data-sidebar-density='minimal'] .shortcut-badge {
   animation: dock-toast-in 0.32s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Franja como el indicador del borde (violeta → azul) */
+/* Franja como el indicador del borde (degradado del acento) */
 .dock-toast-card::before {
   content: '';
   position: absolute;
@@ -1543,7 +1543,7 @@ html[data-dock-layout='topbar'] #modal-overlay {
 
 .layout-mock-tabs i.is-on,
 .layout-mock-chip.is-on {
-  background: var(--key-line, #7c6cff);
+  background: var(--key-line, #80868b);
 }
 
 html[data-tab-shape='rounded'] .layout-card[data-value='side'] .layout-mock-tabs i {
@@ -2151,7 +2151,7 @@ html[data-dock-layout='topbar'] #toggle-area.expanded {
   pointer-events: auto;
 }
 
-/* Oculto: el indicador violeta vive en la ventana flotante. */
+/* Oculto: el indicador de acento vive en la ventana flotante. */
 html[data-dock-layout='topbar'] #toggle-btn.toggle-edge::after,
 html[data-dock-layout='topbar'] #toggle-btn.toggle-edge:hover::after {
   display: none;
@@ -3201,7 +3201,7 @@ html[data-dock-layout='topbar'] .dock-home-action-label {
 
 html[data-dock-layout='topbar'] .dock-home-action-cell:has(.dock-home-icon-tile.is-on) .dock-home-action-label,
 html[data-dock-layout='topbar'] .dock-home-action-cell:has(.dock-home-icon-tile[aria-checked='true']) .dock-home-action-label {
-  color: #c4b5fd;
+  color: #dadce0;
 }
 
 .dock-home-icon-tile {
@@ -3237,8 +3237,8 @@ html[data-dock-layout='topbar'] .dock-home-action-cell:has(.dock-home-icon-tile[
 
 .dock-home-icon-tile.is-on,
 .dock-home-icon-tile[aria-checked='true'] {
-  border-color: rgba(124, 108, 255, 0.65);
-  background: rgba(124, 108, 255, 0.12);
+  border-color: rgba(128, 134, 139, 0.65);
+  background: rgba(128, 134, 139, 0.12);
   color: var(--text-primary);
 }
 
@@ -3286,8 +3286,8 @@ html[data-dock-layout='topbar'] .dock-home-icon-tile:hover {
 
 html[data-dock-layout='topbar'] .dock-home-icon-tile.is-on,
 html[data-dock-layout='topbar'] .dock-home-icon-tile[aria-checked='true'] {
-  border-color: rgba(167, 139, 250, 0.75);
-  background: rgba(167, 139, 250, 0.14);
+  border-color: rgba(189, 193, 198, 0.75);
+  background: rgba(189, 193, 198, 0.14);
   color: #fff;
 }
 
@@ -3314,12 +3314,12 @@ html[data-dock-layout='topbar'] .dock-home-quit-link:hover {
   height: 72px;
   margin: 0 0 20px;
   border-radius: 18px;
-  background: linear-gradient(135deg, #a78bfa 0%, #6d28d9 100%);
+  background: linear-gradient(135deg, #bdc1c6 0%, #3c4043 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow:
-    0 10px 30px rgba(139, 92, 246, 0.28),
+    0 10px 30px rgba(60, 64, 67, 0.28),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
@@ -3341,7 +3341,7 @@ html[data-dock-layout='topbar'] .dock-home-quit-link:hover {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #8b5cf6;
+  background: #5f6368;
 }
 
 .dock-brand-wordmark {
@@ -3394,7 +3394,7 @@ html[data-dock-layout='topbar'] .dock-inline-editor:not(.hidden) {
    Formulario de acceso directo en topbar: modal oscuro centrado.
    - Tarjeta de 560px sobre el lienzo, con borde y sombra
    - Labels en mayúsculas pequeñas tipo "etiqueta"
-   - Inputs muy planos, focus con acento violeta
+   - Inputs muy planos, focus con el color de acento
    - Todo alineado a la izquierda
    ========================================================================== */
 #modal.shortcut-modal-embed {
@@ -3463,7 +3463,7 @@ html[data-dock-layout='topbar'] .dock-inline-editor:not(.hidden) {
   color: var(--fm-text-muted);
 }
 
-/* Inputs y selects: planos, foco violeta */
+/* Inputs y selects: planos, foco de acento */
 #modal.shortcut-modal-embed input[type='text'],
 #modal.shortcut-modal-embed .icon-select-trigger,
 #modal.shortcut-modal-embed .icon-custom-emoji-input {
@@ -4027,13 +4027,13 @@ html[data-dock-layout='topbar'] #shortcuts-container.shortcuts-edit-mode .shortc
   filter: none !important;
 }
 
-/* Tinte violeta suave sobre cada icono: se nota el modo sin tapar el dibujo. */
+/* Tinte de acento suave sobre cada icono: se nota el modo sin tapar el dibujo. */
 html[data-dock-layout='topbar'] #shortcuts-container.shortcuts-edit-mode .shortcut-card::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: rgba(124, 108, 255, 0.16);
+  background: rgba(128, 134, 139, 0.16);
   pointer-events: none;
 }
 
@@ -4046,7 +4046,7 @@ html[data-dock-layout='topbar'] #shortcuts-container.shortcuts-edit-mode .shortc
   border-style: solid !important;
 }
 
-/* El acceso que se está editando: línea entera y doble, en el violeta de edición. */
+/* El acceso que se está editando: línea entera y doble, en el acento de edición. */
 html[data-dock-layout='topbar'] #shortcuts-container.shortcuts-edit-mode .shortcut-card.shell-shortcut-item.shortcut-card-editing {
   border-style: solid !important;
   border-color: var(--ud-chrome-edit-tab) !important;
@@ -4066,8 +4066,8 @@ html.is-shortcut-reordering * {
 html[data-dock-layout='topbar'] #shortcuts-container.reorder-active .shortcut-card.reorder-placeholder {
   opacity: 0.45 !important;
   border-style: dashed !important;
-  border-color: rgba(167, 139, 250, 0.95) !important;
-  background: rgba(124, 108, 255, 0.14) !important;
+  border-color: rgba(189, 193, 198, 0.95) !important;
+  background: rgba(128, 134, 139, 0.14) !important;
 }
 
 html[data-dock-layout='topbar'] .reorder-ghost.shortcut-card.shell-shortcut-item {
@@ -4080,7 +4080,7 @@ html[data-dock-layout='topbar'] .reorder-ghost.shortcut-card.shell-shortcut-item
   justify-content: center;
   opacity: 1 !important;
   background: #2c2c34 !important;
-  border-color: #7c6cff !important;
+  border-color: #80868b !important;
   border-style: solid !important;
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55) !important;
   transform: scale(1.06) !important;
@@ -4133,7 +4133,7 @@ html[data-dock-layout='topbar']:has(#sidebar.open) .sidebar-backdrop:not(.hidden
    ========================================================================== */
 
 .loose-nav-bar {
-  --ln-accent: #7c6cff;
+  --ln-accent: #80868b;
 
   display: flex;
   flex-direction: column;
@@ -4981,7 +4981,7 @@ html[data-profiles-edit='on'] .loose-nav-accounts {
   overflow-y: hidden;
 }
 
-/* Modo edición: mismo borde fino de rayas y mismo tinte violeta que los accesos. */
+/* Modo edición: mismo borde fino de rayas y mismo tinte de acento que los accesos. */
 .loose-nav-accounts.is-editing .loose-nav-account {
   opacity: 1;
   border: 1px dashed var(--ud-chrome-edit-border);
@@ -4997,7 +4997,7 @@ html[data-profiles-edit='on'] .loose-nav-accounts {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: rgba(124, 108, 255, 0.16);
+  background: rgba(128, 134, 139, 0.16);
   pointer-events: none;
 }
 
@@ -5005,12 +5005,12 @@ html[data-profiles-edit='on'] .loose-nav-accounts {
   border-style: solid;
 }
 
-/* El perfil que se arrastra: rayas violetas y fondo, igual que el hueco de un acceso. */
+/* El perfil que se arrastra: rayas de acento y fondo, igual que el hueco de un acceso. */
 .loose-nav-accounts.is-editing .loose-nav-account.is-dragging {
   opacity: 0.45;
   border-style: dashed;
-  border-color: rgba(167, 139, 250, 0.95);
-  background: rgba(124, 108, 255, 0.14);
+  border-color: rgba(189, 193, 198, 0.95);
+  background: rgba(128, 134, 139, 0.14);
 }
 
 #shortcuts-container.shortcuts-edit-mode .shell-strip-badge {
@@ -5177,8 +5177,8 @@ html[data-dock-layout='topbar'] .loose-nav-omnibox .loose-nav-add-shortcut {
   width: 20px;
   height: 20px;
   border-radius: 6px;
-  background: linear-gradient(145deg, var(--key-line, #a78bfa), var(--accent, #6d28d9));
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent);
+  background: linear-gradient(145deg, var(--key-line, #bdc1c6), var(--accent, #3c4043));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent, #3c4043) 55%, transparent);
   object-fit: contain;
   pointer-events: none;
 }
@@ -5226,7 +5226,7 @@ html[data-loose-nav='on'] #dock-inline-editor {
   display: none !important;
 }
 
-/* En navegación libre el violeta va en el perfil, no en un acceso. */
+/* En navegación libre el acento va en el perfil, no en un acceso. */
 .shortcut-card.loose-nav-active {
   box-shadow: none !important;
 }
@@ -6780,7 +6780,7 @@ html[data-canvas-theme='light'][data-loose-nav='on'][data-dock-layout='topbar'] 
   }
 }
 
-/* Vista de perfiles: inplaize no usa pastilla violeta, y el toggle es la línea. */
+/* Vista de perfiles: inplaize no usa pastilla de acento, y el toggle es la línea. */
 html[data-dock-layout='topbar'] .dock-home-strip-btn,
 html[data-dock-layout='topbar'] .dock-home-strip-btn.is-active,
 html[data-dock-layout='topbar'] .dock-home-strip-btn:hover {

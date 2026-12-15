@@ -277,8 +277,6 @@ const IPC_CHANNELS = [
 
   'set-onboarding-hotkey-trial',
 
-  'onboarding-move-cursor',
-
   'consume-onboarding-launch',
 
   'onboarding-previous-shortcuts',
@@ -1898,28 +1896,51 @@ function registerIpcHandlers(state) {
     return pending;
   });
 
-  // El instalador abre el tour también al actualizar: si quedaron accesos de
-  // una instalación anterior, el usuario decide si los conserva. Cerrar la
-  // tarjeta sin elegir los conserva.
+  // El instalador abre el tour también al actualizar: si quedaron accesos,
+  // pestañas o notas de una instalación anterior, el usuario decide si los
+  // conserva. Cerrar la tarjeta sin elegir los conserva.
   ipcMain.handle('onboarding-previous-shortcuts', async () => {
     const list = loadShortcuts();
-    if (!Array.isArray(list) || list.length === 0) return 'none';
+    const shortcutCount = Array.isArray(list) ? list.length : 0;
+    const looseNav = require('./loose-nav-window');
+    const tabCount = looseNav.savedTabCount() + (looseNav.hasAnyTabs() ? 1 : 0);
+    const todos = loadTodos();
+    const hasNotes = todos.pages.length > 1
+      || todos.pages.some((p) => p.columns.some((c) => c.blocks.length > 0));
+    const sticky = loadStickyNotes();
+    const hasSticky = sticky.notes.length > 0;
+    if (!shortcutCount && !tabCount && !hasNotes && !hasSticky) return 'none';
+
+    const found = [];
+    if (shortcutCount) found.push(shortcutCount === 1 ? '1 acceso en la barra' : `${shortcutCount} accesos en la barra`);
+    if (tabCount) found.push('ventanas abiertas');
+    if (hasNotes || hasSticky) found.push('notas');
     const { askChoice } = require('./choice-prompt');
-    const count = list.length;
     const { choiceId } = await askChoice({
       hostWindow: state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null,
-      message: 'Encontramos accesos de una instalación anterior',
-      detail: count === 1 ? 'Hay 1 acceso guardado en la barra.' : `Hay ${count} accesos guardados en la barra.`,
+      message: 'Encontramos datos de una instalación anterior',
+      detail: `Quedaron guardados: ${found.join(', ')}.`,
       choices: [
-        { id: 'keep', label: 'Conservarlos', hint: 'La barra queda como estaba' },
-        { id: 'fresh', label: 'Empezar de cero', hint: 'Se vacía la barra de accesos' },
+        { id: 'keep', label: 'Conservarlos', hint: 'Todo queda como estaba' },
+        { id: 'fresh', label: 'Empezar de cero', hint: 'Se vacían la barra, las ventanas y las notas' },
       ],
       cancelLabel: 'Decidir después',
     });
     if (choiceId !== 'fresh') return 'keep';
-    pushUndoBeforeChange();
-    saveShortcuts([]);
-    broadcastShortcutsChanged();
+    if (shortcutCount) {
+      pushUndoBeforeChange();
+      saveShortcuts([]);
+      broadcastShortcutsChanged();
+    }
+    looseNav.forgetSavedTabs();
+    if (hasNotes) {
+      saveTodos(null);
+      broadcastTodosChanged();
+    }
+    if (hasSticky) {
+      saveStickyNotes(null);
+      broadcastStickyNotesChanged();
+    }
     return 'fresh';
   });
 
@@ -1940,33 +1961,6 @@ function registerIpcHandlers(state) {
   ipcMain.handle('set-onboarding-hotkey-trial', (_event, on) => {
     state.onboardingHotkeyTrial = on === true && state.onboardingActive === true;
     return true;
-  });
-
-  /**
-   * Onboarding: lleva el mouse real hasta un punto de la ventana (coordenadas
-   * del contenido, en px CSS). Solo Windows y mientras dura el onboarding. No pide
-   * foco: la ventana del onboarding puede estar a la vista sin tenerlo.
-   */
-  ipcMain.handle('onboarding-move-cursor', (event, point) => {
-    if (process.platform !== 'win32' || !state.onboardingActive) return false;
-    try {
-      const win = BrowserWindow.fromWebContents(event.sender);
-      if (!win || win.isDestroyed() || !win.isVisible()) return false;
-      const x = Number(point && point.x);
-      const y = Number(point && point.y);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-      const { screen } = require('electron');
-      const zoom = event.sender.getZoomFactor() || 1;
-      const bounds = win.getContentBounds();
-      const target = screen.dipToScreenPoint({
-        x: bounds.x + x * zoom,
-        y: bounds.y + y * zoom,
-      });
-      require('./win32-window').glideCursorTo(target.x, target.y, point && point.ms);
-      return true;
-    } catch {
-      return false;
-    }
   });
 
   ipcMain.handle('gesture-coach-close', (_event, opts) => {

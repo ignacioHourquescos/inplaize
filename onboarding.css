@@ -1,6 +1,7 @@
 /* ==========================================================================
    Onboarding de primera vez.
-   El tour vive en un modal del 80% del ancho y del 90% del alto (tope 90vh).
+   El tour vive en un modal con la medida de la ventana del instalador (ver
+   `.is-framed`, al final del archivo).
    El velo de atrás deja ver el escritorio y bloquea los clics fuera del modal.
    ========================================================================== */
 
@@ -267,7 +268,7 @@ html.onboarding-active #toggle-btn.is-onboarding-target {
 }
 
 .wc-dot {
-  background: linear-gradient(135deg, #c4b5fd, #7c3aed);
+  background: linear-gradient(135deg, #c9d2de, #6c819c);
 }
 
 .wc-tab span:last-child {
@@ -1499,7 +1500,7 @@ html.onboarding-active #toggle-btn.is-onboarding-target {
 }
 
 .onboarding-import-profile input[type='checkbox'] {
-  accent-color: #1a73e8;
+  accent-color: #3c4043;
   flex: 0 0 auto;
 }
 
@@ -1519,7 +1520,7 @@ html.onboarding-active #toggle-btn.is-onboarding-target {
   font-size: 13px;
   font-weight: 600;
   color: #fff;
-  background: #1a73e8;
+  background: #5f6368;
 }
 
 .onboarding-import-progress {
@@ -1600,7 +1601,7 @@ html.onboarding-active #toggle-btn.is-onboarding-target {
 }
 
 .onboarding-import-item input[type='checkbox'] {
-  accent-color: #1a73e8;
+  accent-color: #3c4043;
 }
 
 .onboarding-import-item.is-disabled {
@@ -1622,7 +1623,7 @@ html.onboarding-active #toggle-btn.is-onboarding-target {
   padding: 0;
   font-family: inherit;
   font-size: 13px;
-  color: #1a73e8;
+  color: #3c4043;
   cursor: pointer;
   text-decoration: underline;
 }
@@ -1647,7 +1648,7 @@ html.onboarding-active #toggle-btn.is-onboarding-target {
 }
 
 .onboarding-import-check input[type='checkbox'] {
-  accent-color: #1a73e8;
+  accent-color: #3c4043;
 }
 
 .onboarding-import-check input:disabled {
@@ -1905,7 +1906,7 @@ button.onboarding-hotkey-check:focus-visible {
   width: max(22px, 4.0441cqi);
   height: max(22px, 4.0441cqi);
   border-radius: max(7px, 1.2868cqi);
-  background: linear-gradient(135deg, #a78bfa 0%, #6d28d9 100%);
+  background: linear-gradient(135deg, #bdc1c6 0%, #3c4043 100%);
   position: relative;
   flex: 0 0 auto;
 }
@@ -1929,8 +1930,8 @@ button.onboarding-hotkey-check:focus-visible {
   display: grid;
   place-items: center;
   border-radius: max(7px, 1.2868cqi);
-  border: 1px solid #7c6cff;
-  color: #7c6cff;
+  border: 1px solid #7f92ab;
+  color: #9fb0c6;
   font-size: max(16px, 2.9412cqi);
   font-weight: 500;
   line-height: 1;
@@ -2007,7 +2008,7 @@ button.onboarding-hotkey-check:focus-visible {
   display: block;
   padding: 0.9cqi 1.8cqi;
   border-radius: 99px;
-  background: #7c6cff;
+  background: #6c819c;
   color: #fff;
   font-size: max(9px, 1.9cqi);
   font-weight: 600;
@@ -2022,7 +2023,7 @@ button.onboarding-hotkey-check:focus-visible {
   left: 2.6cqi;
   width: 1.4cqi;
   height: 1.4cqi;
-  background: #7c6cff;
+  background: #6c819c;
   transform: rotate(45deg);
   border-radius: 0.3cqi;
 }
@@ -2338,7 +2339,7 @@ button.onboarding-hotkey-check:focus-visible {
 }
 
 .gesture-coach-kicker.is-focus {
-  color: #7c6cff;
+  color: #5f7591;
 }
 
 .gesture-coach-caption {
@@ -2417,8 +2418,8 @@ button.onboarding-hotkey-check:focus-visible {
 }
 
 .onboarding-gesture-pill.gesture-coach-focus-pill {
-  background: #7c6cff;
-  box-shadow: 0 6px 16px rgba(124, 108, 255, 0.35);
+  background: #6c819c;
+  box-shadow: 0 6px 16px rgba(108, 129, 156, 0.35);
   padding: 6px 14px;
 }
 
@@ -2432,8 +2433,8 @@ button.onboarding-hotkey-check:focus-visible {
     box-shadow: 0 10px 28px rgba(32, 33, 36, 0.12);
   }
   40%, 70% {
-    border-color: #7c6cff;
-    box-shadow: 0 0 0 3px rgba(124, 108, 255, 0.28);
+    border-color: #7f92ab;
+    box-shadow: 0 0 0 3px rgba(127, 146, 171, 0.28);
   }
   88%, 100% {
     border-color: #dadce0;
@@ -2478,7 +2479,7 @@ button.onboarding-hotkey-check:focus-visible {
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
-  border-radius: 999px;
+  border-radius: 10px;
   padding: 10px 24px;
   transition:
     background 0.18s cubic-bezier(0.16, 1, 0.3, 1),
@@ -2488,19 +2489,17 @@ button.onboarding-hotkey-check:focus-visible {
 }
 
 .onboarding-btn-primary {
-  background: #1a73e8;
+  background: #3c4043;
   color: #fff;
-  box-shadow: 0 2px 6px rgba(26, 115, 232, 0.3);
+  box-shadow: none;
 }
 
 .onboarding-btn-primary:hover {
-  background: #1967d2;
-  box-shadow: 0 4px 12px rgba(26, 115, 232, 0.4);
-  transform: translateY(-1px);
+  background: #202124;
 }
 
 .onboarding-btn-primary:active {
-  transform: translateY(0);
+  transform: translateY(1px);
 }
 
 .onboarding-btn-primary:disabled {
@@ -2642,8 +2641,8 @@ button.onboarding-hotkey-check:focus-visible {
     transform: translateX(-50%) scale(1);
   }
   .gesture-coach-focus-icon {
-    border-color: #7c6cff;
-    box-shadow: 0 0 0 3px rgba(124, 108, 255, 0.28);
+    border-color: #7f92ab;
+    box-shadow: 0 0 0 3px rgba(127, 146, 171, 0.28);
   }
   .gesture-coach-neighbor {
     opacity: 0.45;
@@ -2872,7 +2871,7 @@ button.onboarding-hotkey-check:focus-visible {
   height: 52px;
   flex: 0 0 auto;
   border-radius: 15px;
-  background: linear-gradient(135deg, #a78bfa 0%, #6d28d9 100%);
+  background: linear-gradient(135deg, #bdc1c6 0%, #3c4043 100%);
 }
 
 .onboarding-welcome-mark::before {
@@ -2895,7 +2894,7 @@ button.onboarding-hotkey-check:focus-visible {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #8b5cf6;
+  background: #5f6368;
   transform: translate(-50%, -50%);
 }
 
@@ -2955,7 +2954,7 @@ button.onboarding-hotkey-check:focus-visible {
    ========================================================================== */
 
 /* Sobre la pantalla del monitor (segunda parte del atajo) se esconde el cursor del
-   sistema y se ve solo la flecha violeta, para que no aparezca el mouse dos veces. */
+   sistema y se ve solo la flecha de la demo, para que no aparezca el mouse dos veces. */
 .onboarding-monitor.is-interactive:not(.is-dock-hidden) .onboarding-monitor-screen,
 .onboarding-monitor.is-interactive:not(.is-dock-hidden) .onboarding-monitor-screen * {
   cursor: none !important;
@@ -3025,7 +3024,7 @@ button.onboarding-hotkey-check:focus-visible {
   box-sizing: border-box;
   width: 4cqi;
   height: 4cqi;
-  border: 2px solid #7c6cff;
+  border: 2px solid #7f92ab;
   border-radius: 50%;
   opacity: 0;
   transform: scale(0.7);
@@ -3077,7 +3076,7 @@ button.onboarding-hotkey-check:focus-visible {
   display: block;
   padding: 0.9cqi 1.8cqi;
   border-radius: 99px;
-  background: #7c6cff;
+  background: #6c819c;
   color: #fff;
   font-size: max(9px, 1.9cqi);
   font-weight: 600;
@@ -3094,7 +3093,7 @@ button.onboarding-hotkey-check:focus-visible {
   width: 1.4cqi;
   height: 1.4cqi;
   margin-top: -0.7cqi;
-  background: #7c6cff;
+  background: #6c819c;
   transform: rotate(45deg);
   border-radius: 0.3cqi;
 }
@@ -3136,8 +3135,8 @@ button.onboarding-hotkey-check:focus-visible {
 }
 
 @keyframes onb-icon-ping {
-  0% { box-shadow: 0 0 0 0 rgba(124, 108, 255, 0.75); }
-  70%, 100% { box-shadow: 0 0 0 1.4cqi rgba(124, 108, 255, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(127, 146, 171, 0.75); }
+  70%, 100% { box-shadow: 0 0 0 1.4cqi rgba(127, 146, 171, 0); }
 }
 
 /* ---- Dibujos de las apps. Son bocetos: bloques y líneas, no pantallas reales. ---- */
@@ -4122,4 +4121,239 @@ button.onboarding-hotkey-check:focus-visible {
 /* Personalizar: las fichas de apps quedan a la misma distancia de la computadora y del boton. */
 .onboarding-bubble[data-step-id='personalize'] .onb-below {
   justify-content: center;
+}
+
+/* ==========================================================================
+   Los pasos, uno debajo del otro. Los usan el instalador (mientras baja) y el
+   tour de la app, para que al pasar de uno al otro se vea lo mismo.
+   Cada paso lleva una barra a su izquierda: se prende la del paso actual, que
+   además muestra su frase.
+   ========================================================================== */
+.onb-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onb-steps li {
+  position: relative;
+  padding: 3px 0 3px 20px;
+}
+
+.onb-steps li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: #e8eaed;
+  transition: background 320ms ease;
+}
+
+.onb-steps li.is-done::before {
+  background: #c9d2de;
+}
+
+.onb-steps li.is-on::before {
+  background: #7f92ab;
+}
+
+.onb-steps h2 {
+  margin: 0;
+  color: #e0e2e5;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+  transition: color 320ms ease;
+}
+
+.onb-steps li.is-done h2 {
+  color: #c8cbcf;
+}
+
+.onb-steps li.is-on h2 {
+  color: #202124;
+}
+
+/* La frase del paso se abre al prenderse y se cierra al apagarse. */
+.onb-step-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 360ms cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease;
+}
+
+.onb-steps li.is-on .onb-step-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.onb-step-body > * {
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  color: #5f6368;
+  font-size: 17px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* El aire entre el título y la frase va adentro, así se cierra con ella. */
+.onb-step-body > *::before {
+  content: '';
+  display: block;
+  height: 10px;
+}
+
+/* ==========================================================================
+   El tour, en el marco del instalador: misma medida (1120 x 700, como
+   installer/Installer.cs), la marca arriba a la izquierda, los pasos con el
+   botón a la izquierda y, a la derecha, la computadora o lo propio del paso.
+   En pantallas chicas se achica entero (`--onb-fit`), igual que la ventana
+   del instalador. Va al final para ganarle a las reglas de cada paso.
+   ========================================================================== */
+.onboarding-bubble.is-framed[data-kind] {
+  left: 50%;
+  top: 50%;
+  width: 1120px;
+  height: 700px;
+  max-height: none;
+  translate: -50% -50%;
+  scale: var(--onb-fit, 1);
+  padding: 40px 44px 40px 52px;
+  border-radius: 12px;
+  display: grid;
+  grid-template-columns: 420px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr);
+  grid-template-areas:
+    '. stage'
+    'side stage'
+    'actions stage'
+    '. stage';
+  column-gap: 40px;
+  row-gap: 0;
+  align-items: start;
+}
+
+.onboarding-bubble.is-framed[data-kind] .onb-frame-brand {
+  position: absolute;
+  top: 40px;
+  left: 52px;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.onb-frame-brand .onboarding-welcome-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.onb-frame-brand .onboarding-welcome-mark::before {
+  width: 14px;
+  height: 14px;
+  border-radius: 4.5px;
+}
+
+.onb-frame-brand .onboarding-welcome-mark::after {
+  width: 6px;
+  height: 6px;
+}
+
+.onb-frame-brand .onboarding-welcome-name {
+  font-size: 25px;
+}
+
+.onboarding-bubble.is-framed[data-kind] .onboarding-bubble-header {
+  grid-area: side;
+  order: 0;
+  display: block;
+  flex: none;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  text-align: left;
+}
+
+.onboarding-bubble.is-framed[data-kind] .onboarding-bubble-main {
+  grid-area: stage;
+  order: 0;
+  align-self: stretch;
+  min-height: 0;
+  margin: 0;
+}
+
+.onboarding-bubble.is-framed[data-kind] .onboarding-bubble-footer {
+  grid-area: actions;
+  order: 0;
+  position: static;
+  flex: none;
+  height: auto;
+  padding: 28px 0 0 20px;
+}
+
+.onboarding-bubble.is-framed[data-kind] .onboarding-bubble-actions {
+  justify-content: flex-start;
+  width: auto;
+}
+
+/* En el tour, la frase del paso actual entra con el paso. */
+.onb-frame-steps li.is-on .onb-step-body {
+  animation: onb-step-body-in 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes onb-step-body-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.onboarding-bubble.is-framed[data-kind] .onb-hotkey-row {
+  display: none;
+}
+
+.onboarding-bubble.is-framed[data-kind] .onboarding-bubble-header .onboarding-action-pending {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 16px;
+}
+
+.onboarding-bubble.is-framed[data-kind] .onboarding-bubble-header .onboarding-action-hint {
+  font-size: 15px;
+}
+
+.onboarding-bubble.is-framed[data-kind] .onboarding-hotkey-chips {
+  justify-content: flex-start;
+  margin-top: 14px;
+}
+
+.onboarding-bubble.is-framed[data-kind] .onboarding-bubble-body {
+  align-self: auto;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  text-align: left;
+  color: #5f6368;
+}
+
+.onboarding-bubble.is-framed[data-kind] .onb-import .onboarding-import-profiles {
+  max-height: 260px;
+}
+
+.onboarding-bubble.is-framed[data-kind] .onb-import .onboarding-import-link {
+  align-self: center;
+}
+
+.onboarding-bubble.is-framed .onboarding-farewell {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  align-self: stretch;
 }

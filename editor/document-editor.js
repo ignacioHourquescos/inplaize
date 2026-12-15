@@ -962,7 +962,7 @@ export function mount(host, options) {
         code: false,
         codeBlock: false,
         strike: false,
-        dropcursor: { class: 'doc-dropcursor', color: '#a78bfa', width: 2 },
+        dropcursor: { class: 'doc-dropcursor', color: '#bdc1c6', width: 2 },
         link: {
           openOnClick: false,
           autolink: true,

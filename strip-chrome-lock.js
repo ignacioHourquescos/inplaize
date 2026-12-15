@@ -1,7 +1,7 @@
 /**
  * La franja de perfiles tiene que verse igual que la de un acceso:
  * inplaize y Descargas con contorno, y el toggle como línea con chevron.
- * El estilo en línea gana a cualquier hoja que vuelva a pintar la pastilla violeta.
+ * El estilo en línea gana a cualquier hoja que vuelva a pintar la pastilla de acento.
  */
 (function lockStripChrome() {
   const HOME = '#dock-home-btn, #dock-downloads-btn, #shell-home-btn, #shell-downloads-btn';

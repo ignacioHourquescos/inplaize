@@ -192,9 +192,9 @@
 
 .notion-col-add:hover,
 .notion-col-add:focus-visible {
-  border-color: rgba(167, 139, 250, 0.8);
-  background: rgba(124, 58, 237, 0.14);
-  color: #ddd6fe;
+  border-color: rgba(189, 193, 198, 0.8);
+  background: rgba(95, 99, 104, 0.14);
+  color: #e8eaed;
   outline: none;
 }
 
@@ -256,7 +256,7 @@ body.notion-dragging .notion-grip {
   z-index: 270;
   max-width: 260px;
   padding: 6px 10px;
-  border: 1px solid rgba(167, 139, 250, 0.6);
+  border: 1px solid rgba(189, 193, 198, 0.6);
   border-radius: 8px;
   background: rgba(27, 27, 36, 0.92);
   color: #ececf1;
@@ -381,8 +381,8 @@ body.notion-col-resizing * {
 .notion-block.is-selected:hover,
 html[data-canvas-theme='light'] .notion-block.is-selected,
 html[data-canvas-theme='light'] .notion-block.is-selected:hover {
-  background: rgba(124, 58, 237, 0.2);
-  box-shadow: inset 3px 0 0 #7c3aed;
+  background: rgba(95, 99, 104, 0.2);
+  box-shadow: inset 3px 0 0 #5f6368;
 }
 
 .notion-block.is-selected .notion-content,
@@ -394,8 +394,8 @@ html[data-canvas-theme='light'] .notion-block.is-selected:hover {
 
 .notion-block.is-drop-into,
 html[data-canvas-theme='light'] .notion-block.is-drop-into {
-  background: rgba(124, 58, 237, 0.28);
-  box-shadow: inset 0 0 0 2px #7c3aed;
+  background: rgba(95, 99, 104, 0.28);
+  box-shadow: inset 0 0 0 2px #5f6368;
 }
 
 body.notion-dragging,
@@ -415,9 +415,9 @@ body.notion-selecting * {
   position: fixed;
   z-index: 250;
   box-sizing: border-box;
-  border: 1px solid rgba(167, 139, 250, 0.95);
+  border: 1px solid rgba(189, 193, 198, 0.95);
   border-radius: 4px;
-  background: rgba(124, 58, 237, 0.14);
+  background: rgba(95, 99, 104, 0.14);
   pointer-events: none;
 }
 
@@ -452,12 +452,12 @@ body.notion-selecting * {
 }
 
 .notion-check:hover {
-  border-color: #a78bfa;
+  border-color: #bdc1c6;
 }
 
 .notion-block.is-done .notion-check {
-  background: #7c3aed;
-  border-color: #7c3aed;
+  background: #5f6368;
+  border-color: #5f6368;
   color: #fff;
 }
 
@@ -538,7 +538,7 @@ body.notion-selecting * {
 }
 
 .notion-calc.is-copied {
-  color: #a78bfa;
+  color: #bdc1c6;
 }
 
 .notion-calc.is-copied::after {
@@ -582,9 +582,9 @@ body.notion-selecting * {
   z-index: 260;
   height: 2px;
   border-radius: 2px;
-  background: #a78bfa;
+  background: #bdc1c6;
   pointer-events: none;
-  box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.25);
+  box-shadow: 0 0 0 1px rgba(189, 193, 198, 0.25);
 }
 
 .notion-drop-line.is-on {
@@ -641,7 +641,7 @@ body.notion-selecting * {
   width: 16px;
   flex: 0 0 16px;
   text-align: center;
-  color: #c4b5fd;
+  color: #dadce0;
   font-size: 14px;
   line-height: 1;
 }
@@ -731,7 +731,7 @@ body.notion-selecting * {
 .notion-menu-item.is-checked::after {
   content: '✓';
   margin-left: auto;
-  color: #c4b5fd;
+  color: #dadce0;
   font-size: 14px;
 }
 
@@ -815,7 +815,7 @@ html[data-canvas-theme='light'] .notion-calc:hover {
 }
 
 html[data-canvas-theme='light'] .notion-calc.is-copied {
-  color: #7c3aed;
+  color: #5f6368;
 }
 
 html[data-canvas-theme='light'] .notion-block.is-calc {
@@ -864,7 +864,7 @@ html[data-canvas-theme='light'] .notion-menu-sep {
 }
 
 html[data-canvas-theme='light'] .notion-menu-item.is-checked::after {
-  color: #7c3aed;
+  color: #5f6368;
 }
 
 .notion-menu-ico svg {
@@ -877,31 +877,31 @@ html[data-canvas-theme='light'] .notion-menu-item.is-checked::after {
   margin-top: 6px;
   margin-bottom: 6px;
   padding: 8px 12px;
-  border: 1px solid rgba(167, 139, 250, 0.95);
+  border: 1px solid rgba(189, 193, 198, 0.95);
   border-radius: 12px;
-  background: rgba(124, 58, 237, 0.1);
+  background: rgba(95, 99, 104, 0.1);
 }
 
 .notion-block.notion-block-document:hover:not(:focus-within),
 .notion-block.notion-block-document.is-menu-open {
-  background: rgba(124, 58, 237, 0.16);
-  border-color: #c4b5fd;
+  background: rgba(95, 99, 104, 0.16);
+  border-color: #dadce0;
 }
 
 .notion-block.notion-block-document.is-selected,
 .notion-block.notion-block-document.is-selected:hover,
 html[data-canvas-theme='light'] .notion-block.notion-block-document.is-selected,
 html[data-canvas-theme='light'] .notion-block.notion-block-document.is-selected:hover {
-  background: rgba(124, 58, 237, 0.18);
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 1px #7c3aed;
+  background: rgba(95, 99, 104, 0.18);
+  border-color: #5f6368;
+  box-shadow: 0 0 0 1px #5f6368;
 }
 
 .notion-block.notion-block-document.is-drop-into,
 html[data-canvas-theme='light'] .notion-block.notion-block-document.is-drop-into {
-  background: rgba(124, 58, 237, 0.22);
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.45);
+  background: rgba(95, 99, 104, 0.22);
+  border-color: #5f6368;
+  box-shadow: 0 0 0 2px rgba(95, 99, 104, 0.45);
 }
 
 .notion-block-document .notion-doc-open {
@@ -927,7 +927,7 @@ html[data-canvas-theme='light'] .notion-block.notion-block-document.is-drop-into
   width: 18px;
   height: 18px;
   margin-top: 0;
-  color: #c4b5fd;
+  color: #dadce0;
 }
 
 .notion-doc-ico svg {
@@ -948,7 +948,7 @@ html[data-canvas-theme='light'] .notion-block.notion-block-document.is-drop-into
 }
 
 .notion-doc-open:focus-visible {
-  outline: 2px solid rgba(167, 139, 250, 0.85);
+  outline: 2px solid rgba(189, 193, 198, 0.85);
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -969,7 +969,7 @@ html[data-canvas-theme='light'] .notion-block.notion-block-document.is-drop-into
 }
 
 .notion-image-frame:focus-visible {
-  outline: 2px solid rgba(167, 139, 250, 0.85);
+  outline: 2px solid rgba(189, 193, 198, 0.85);
   outline-offset: 3px;
   border-radius: 10px;
 }
@@ -1028,7 +1028,7 @@ html[data-canvas-theme='light'] .notion-block.notion-block-document.is-drop-into
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: #7c3aed;
+  background: #5f6368;
   color: #fff;
   font-size: 11px;
   line-height: 18px;
@@ -1130,7 +1130,7 @@ html[data-canvas-theme='light'] .notion-block.notion-block-document.is-drop-into
   padding: 10px 12px;
   max-height: 240px;
   overflow: auto;
-  border-left: 2px solid rgba(124, 58, 237, 0.7);
+  border-left: 2px solid rgba(95, 99, 104, 0.7);
   border-radius: 0 8px 8px 0;
   background: rgba(255, 255, 255, 0.03);
   color: #d4d4de;
@@ -1153,7 +1153,7 @@ html[data-canvas-theme='light'] .notion-block.notion-block-document.is-drop-into
   border: none;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.06);
-  color: #ddd6fe;
+  color: #e8eaed;
   font: inherit;
   font-size: 13px;
   padding: 6px 8px;
@@ -1162,7 +1162,7 @@ html[data-canvas-theme='light'] .notion-block.notion-block-document.is-drop-into
 
 .notion-archive-restore:hover,
 .notion-archive-restore:focus-visible {
-  background: rgba(124, 58, 237, 0.28);
+  background: rgba(95, 99, 104, 0.28);
   outline: none;
 }
 
@@ -1205,25 +1205,25 @@ html[data-canvas-theme='light'] .notion-drag-ghost {
 
 html[data-canvas-theme='light'] .notion-block.notion-block-document {
   background: #faf8ff;
-  border-color: #7c3aed;
-  box-shadow: 0 1px 2px rgba(124, 58, 237, 0.08);
+  border-color: #5f6368;
+  box-shadow: 0 1px 2px rgba(95, 99, 104, 0.08);
 }
 
 html[data-canvas-theme='light'] .notion-block.notion-block-document:hover:not(:focus-within),
 html[data-canvas-theme='light'] .notion-block.notion-block-document.is-menu-open {
   background: #f3eeff;
-  border-color: #6d28d9;
+  border-color: #3c4043;
 }
 
 html[data-canvas-theme='light'] .notion-block.notion-block-document.is-selected,
 html[data-canvas-theme='light'] .notion-block.notion-block-document.is-selected:hover {
   background: #f3eeff;
-  border-color: #6d28d9;
-  box-shadow: 0 0 0 1px #7c3aed;
+  border-color: #3c4043;
+  box-shadow: 0 0 0 1px #5f6368;
 }
 
 html[data-canvas-theme='light'] .notion-doc-ico {
-  color: #7c3aed;
+  color: #5f6368;
 }
 
 html[data-canvas-theme='light'] .notion-doc-title.is-untitled {

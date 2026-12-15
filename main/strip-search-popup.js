@@ -2,7 +2,7 @@
 
 /**
  * Buscador de la franja: panel hijo con slide-in sobre la página, sin empujar
- * el BrowserView. Ancho = columna logo → línea violeta.
+ * el BrowserView. Ancho = columna logo → línea de acento.
  */
 
 const path = require('path');

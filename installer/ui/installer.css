@@ -2,8 +2,9 @@
    Ventana del instalador. A la izquierda, lo que se está contando y el botón;
    a la derecha, la computadora del onboarding; abajo de todo, de lado a lado,
    el avance de la descarga.
-   La ventana mide siempre lo mismo (960 x 560, igual que en Installer.cs), así
-   que las medidas son fijas y las proporciones no dependen de dónde se abra.
+   La ventana mide siempre lo mismo (1120 x 700, igual que en Installer.cs y que
+   el tour de la app, que sigue en este mismo marco), así que las medidas son
+   fijas y las proporciones no dependen de dónde se abra.
    ========================================================================== */
 
 html,
@@ -27,22 +28,22 @@ body {
 .setup {
   position: relative;
   box-sizing: border-box;
-  width: 960px;
+  width: 1120px;
   max-width: 100%;
-  height: 560px;
+  height: 700px;
   max-height: 100%;
   display: grid;
-  grid-template-columns: 400px minmax(0, 1fr);
+  grid-template-columns: 420px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
-  column-gap: 32px;
-  row-gap: 14px;
+  column-gap: 40px;
+  row-gap: 16px;
   align-items: center;
-  padding: 32px 44px 28px 52px;
+  padding: 40px 44px 32px 52px;
   background: #fff;
 }
 /* En el navegador (la vista previa) sobra lugar: se ve como la ventana que es,
    del tamaño real, en vez de estirarse a toda la página. */
-@media (min-width: 1000px), (min-height: 600px) {
+@media (min-width: 1160px), (min-height: 740px) {
   html,
   body {
     background: #dfe1e5;
@@ -57,7 +58,7 @@ body {
 /* La marca, arriba a la izquierda, alineada con el texto. No ocupa lugar en la grilla. */
 .setup-brand {
   position: absolute;
-  top: 36px;
+  top: 40px;
   left: 52px;
   justify-content: flex-start;
   gap: 10px;
@@ -118,7 +119,7 @@ body {
 
 .setup-copy h1 {
   margin: 0;
-  font-size: 32px;
+  font-size: 36px;
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.12;
@@ -128,7 +129,7 @@ body {
 .setup-copy p {
   margin: 14px 0 0;
   color: #5f6368;
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.45;
   text-wrap: pretty;
 }
@@ -136,17 +137,12 @@ body {
 
 /* ---- El recorrido: tres pasos, uno debajo del otro ---- */
 
-/* Cada paso lleva una barra vertical a su izquierda. Se prende la del paso que
-   se está viendo, que además muestra su frase; las otras dos quedan apagadas.
-   El alto es fijo para que la lista no se mueva al cambiar de paso. */
+/* El dibujo de los pasos (`.onb-steps`) es el de onboarding.css, el mismo del
+   tour de la app. Acá solo cuándo se ven. El alto es fijo para que la lista no
+   se mueva al cambiar de paso. */
 .setup-steps {
   display: none;
-  flex-direction: column;
-  gap: 16px;
-  min-height: 190px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  min-height: 210px;
 }
 
 .setup[data-state='working'] .setup-steps {
@@ -159,75 +155,9 @@ body {
   to { opacity: 1; transform: none; }
 }
 
-.setup-steps li {
-  position: relative;
-  padding: 3px 0 3px 20px;
-}
-
-.setup-steps li::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 3px;
-  border-radius: 2px;
-  background: #e8eaed;
-  transition: background 320ms ease;
-}
-
-.setup-steps li.is-on::before {
-  background: #7c6cff;
-}
-
-.setup-steps h2 {
-  margin: 0;
-  color: #a4a9af;
-  font-size: 23px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  text-wrap: balance;
-  transition: color 320ms ease;
-}
-
-.setup-steps li.is-on h2 {
-  color: #202124;
-}
-
-/* La frase del paso se abre al prenderse y se cierra al apagarse. */
-.setup-step-body {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition: grid-template-rows 360ms cubic-bezier(0.16, 1, 0.3, 1), opacity 240ms ease;
-}
-
-.setup-steps li.is-on .setup-step-body {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.setup-step-body p {
-  min-height: 0;
-  overflow: hidden;
-  margin: 0;
-  color: #5f6368;
-  font-size: 16.5px;
-  line-height: 1.45;
-  text-wrap: pretty;
-}
-
 /* El atajo va dentro de la frase y no se parte entre dos renglones. */
 .setup-keys {
   white-space: nowrap;
-}
-
-/* El aire entre el título y la frase va adentro, así se cierra con ella. */
-.setup-step-body p::before {
-  content: '';
-  display: block;
-  height: 8px;
 }
 
 /* Las teclas del atajo. Al apretarse apenas se hunden y toman un poco de color. */
@@ -282,15 +212,15 @@ body {
   font-size: 16px;
 }
 
-/* El botón arranca con el foco (Enter instala): el aro va en el azul del botón, no el negro del navegador. */
+/* El botón arranca con el foco (Enter instala): el aro va en el gris del botón, no el negro del navegador. */
 .onboarding-btn-primary.setup-cta:focus-visible,
 .setup-error .onboarding-btn-primary:focus-visible {
-  outline: 3px solid rgba(26, 115, 232, 0.3);
+  outline: 3px solid rgba(60, 64, 67, 0.25);
   outline-offset: 3px;
 }
 
 .setup-link:focus-visible {
-  outline: 2px solid rgba(26, 115, 232, 0.4);
+  outline: 2px solid rgba(60, 64, 67, 0.35);
   outline-offset: 3px;
   border-radius: 3px;
 }
@@ -387,7 +317,9 @@ body {
   padding: 0;
   border: 0;
   background: none;
-  color: #1a73e8;
+  color: #3c4043;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
   font: inherit;
   font-size: 13px;
@@ -430,11 +362,11 @@ body {
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border: 1px solid #a78bfa;
+  border: 1px solid #7f92ab;
   border-radius: 9px;
 }
 
-/* El lado elegido: el fondo violeta se desliza de uno al otro. */
+/* El lado elegido: el fondo azul grisáceo se desliza de uno al otro. */
 .setup-seg::before {
   content: '';
   position: absolute;
@@ -443,7 +375,7 @@ body {
   width: 24px;
   height: 22px;
   border-radius: 6px;
-  background: linear-gradient(135deg, #a78bfa 0%, #6d28d9 100%);
+  background: linear-gradient(135deg, #bdc1c6 0%, #3c4043 100%);
   transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -477,7 +409,7 @@ body {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: #6d28d9;
+  background: #3c4043;
   transition: background 200ms ease;
 }
 
@@ -520,11 +452,11 @@ body {
 .onboarding-monitor.is-focus .onboarding-dockbar-icons img.is-focus {
   border-radius: 5px;
   box-shadow: none;
-  outline: 2px solid #7c6cff;
+  outline: 2px solid #9fb0c6;
   outline-offset: 3px;
 }
 
-/* La marca del modo foco en inplaize: un semicírculo violeta arriba, al centro. */
+/* La marca del modo foco en inplaize: un semicírculo azul grisáceo arriba, al centro. */
 .onboarding-dockbar::before {
   content: '';
   position: absolute;
@@ -534,7 +466,7 @@ body {
   height: 7px;
   margin-left: -7px;
   border-radius: 0 0 7px 7px;
-  background: #7c6cff;
+  background: #9fb0c6;
   opacity: 0;
   transform: translateY(-100%);
   transition: opacity 200ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -618,7 +550,7 @@ body {
 }
 
 .setup-pill.is-focus {
-  background: #7c6cff;
+  background: #6c819c;
 }
 
 .setup-pill svg {

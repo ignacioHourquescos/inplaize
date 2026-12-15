@@ -679,8 +679,9 @@ namespace Inplaize.Setup
     sealed class InstallerForm : Form
     {
         // Tamaño para el que está dibujada la interfaz (installer/ui/installer.css).
-        const int DesignWidth = 960;
-        const int DesignHeight = 560;
+        // El tour de la app usa la misma medida (FRAME_WIDTH/FRAME_HEIGHT en onboarding.js).
+        const int DesignWidth = 1120;
+        const int DesignHeight = 700;
         // Dominio de mentira que apunta a la carpeta ui. `.example` no existe, así no se pierde tiempo en el DNS.
         const string UiHost = "setup.inplaize.example";
 

@@ -72,7 +72,7 @@
   --ud-chrome-action-hover: #3a3a44;
   --ud-chrome-action-color: #e4e4ec;
   --ud-chrome-canvas: #000000;
-  --ud-chrome-edit-tab: #7c6cff;
+  --ud-chrome-edit-tab: #80868b;
   /* Borde de los iconos y perfiles en modo edición. */
   --ud-chrome-edit-border: #ffffff;
   /* Lima de marca (botón "Generar acceso directo…", foco de icono). */
@@ -87,8 +87,8 @@
   --key-pin: var(--secondary);
   --key-menu: var(--secondary);
   --key-close: #ff9a9a;
-  --key-line: #a78bfa;
-  --accent-ink: #a5a0f2;
+  --key-line: #bdc1c6;
+  --accent-ink: #bdc1c6;
   /* Mismo grosor en el borde del icono, el arco y la línea de la barra. */
   --ud-sprout-stroke: 2px;
 }
@@ -129,7 +129,7 @@
   border-color: transparent;
 }
 
-/* Alta de acceso o perfil: "+" violeta, borde violeta, sin fondo. Queda fuera
+/* Alta de acceso o perfil: "+" de acento, borde de acento, sin fondo. Queda fuera
    del scroll de iconos para que siempre se vea al final de la franja. */
 .shell-shortcut-item.strip-add-shortcut,
 .shell-shortcut-item.strip-add-shortcut:hover,
@@ -319,7 +319,7 @@ html[data-dock-layout='topbar'] #shortcuts-container > .strip-end-actions,
   box-shadow: none;
 }
 
-/* La pastilla violeta del switch viejo no puede volver a pintar inplaize ni Descargas. */
+/* La pastilla de acento del switch viejo no puede volver a pintar inplaize ni Descargas. */
 .dock-home-strip-btn,
 .dock-downloads-strip-btn,
 .shell-home-strip-btn,
@@ -464,7 +464,7 @@ html[data-dock-layout='topbar'] #shortcuts-container > .strip-end-actions,
   -webkit-app-region: no-drag;
 }
 
-/* Pastillas violetas fijas, una por lado (::before inplaize, ::after www): el
+/* Pastillas de acento fijas, una por lado (::before inplaize, ::after www): el
    lado activo se enciende y el otro se apaga, sin desplazarse. Solo hay fundido
    cuando el cambio sale de un clic en el switch (.is-user-switch, lo pone
    open-url-bar.js); si el modo cambia solo (al abrir la ventana con el atajo,
@@ -563,7 +563,7 @@ html[data-dock-layout='topbar'] #shortcuts-container > .strip-end-actions,
   color: var(--ud-chrome-text);
 }
 
-/* Internet invertido respecto de tareas y descargas: fondo blanco, "www" violeta. */
+/* Internet invertido respecto de tareas y descargas: fondo blanco, "www" de acento. */
 .open-url-icon {
   width: 100%;
   height: 26px;
@@ -576,9 +576,9 @@ html[data-dock-layout='topbar'] #shortcuts-container > .strip-end-actions,
   font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1;
-  color: #6d28d9;
+  color: #3c4043;
   background: #fff;
-  box-shadow: inset 0 0 0 1px rgba(109, 40, 217, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(60, 64, 67, 0.18);
   transition: background-color 120ms ease;
 }
 
@@ -722,7 +722,7 @@ html[data-dock-layout='topbar'] #shortcuts-container > .strip-end-actions,
   display: none;
 }
 
-/* Edición en el dock: al pulsar un icono, borde violeta */
+/* Edición en el dock: al pulsar un icono, borde de acento */
 .shell-shortcut-item.shortcut-card-editing {
   border-color: var(--ud-chrome-edit-tab) !important;
   opacity: 1 !important;
@@ -795,12 +795,12 @@ html[data-dock-layout='topbar'] #shortcuts-container > .strip-end-actions,
 .strip-drag-close-pill.is-arrange {
   background: linear-gradient(
     90deg,
-    rgba(124, 108, 255, calc(0.88 + var(--press-progress, 0) * 0.12)),
+    rgba(128, 134, 139, calc(0.88 + var(--press-progress, 0) * 0.12)),
     rgba(99, 84, 230, calc(0.8 + var(--press-progress, 0) * 0.2))
   );
   box-shadow:
     0 4px 14px rgba(0, 0, 0, 0.35),
-    0 0 0 1px rgba(124, 108, 255, 0.4);
+    0 0 0 1px rgba(128, 134, 139, 0.4);
 }
 
 /* Arrastre para reordenar. El tachito vive justo debajo de la barra. */
@@ -821,7 +821,7 @@ html.is-shortcut-reordering #shortcuts-container {
 }
 
 html.is-strip-arranging .shell-shortcut-item[data-shortcut-id]:not(.reorder-ghost):not(.strip-add-shortcut) {
-  border: 1px dashed var(--ud-chrome-edit-border, rgba(124, 108, 255, 0.85)) !important;
+  border: 1px dashed var(--ud-chrome-edit-border, rgba(128, 134, 139, 0.85)) !important;
   opacity: 1 !important;
 }
 
@@ -840,7 +840,7 @@ html.is-strip-arranging .shell-shortcut-icon-wrap,
   align-items: center;
   justify-content: center;
   background: var(--ud-chrome-strip-bg, #fff);
-  border: 1px solid var(--ud-chrome-edit-tab, #7c6cff) !important;
+  border: 1px solid var(--ud-chrome-edit-tab, #80868b) !important;
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
   transform: scale(1.06);
 }
@@ -2256,6 +2256,74 @@ html.is-tab-pin-drag .shortcut-strip {
 #shortcuts-container.is-tab-insert-end,
 .shortcut-strip.is-tab-insert-end {
   box-shadow: inset -3px 0 0 var(--secondary, #c8f542);
+}
+
+/* Vista previa del acceso que se va a crear: cuadradito con el ícono de la pestaña. */
+.tab-pin-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--ud-chrome-icon, 34px);
+  height: var(--ud-chrome-icon, 34px);
+  align-self: center;
+  box-sizing: border-box;
+  border: 1.5px dashed color-mix(in srgb, var(--secondary, #c8f542) 80%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--secondary, #c8f542) 18%, transparent);
+  pointer-events: none;
+  animation: tab-pin-placeholder-in 140ms ease-out;
+}
+
+.tab-pin-placeholder img,
+.tab-pin-placeholder-letter {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.tab-pin-placeholder-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--secondary, #c8f542);
+  color: #1a1a1a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.strip-pin-empty.has-pin-placeholder {
+  padding-top: 3px;
+  padding-bottom: 3px;
+  padding-left: 4px;
+}
+
+.strip-pin-empty.has-pin-placeholder .strip-pin-empty-icon {
+  display: none;
+}
+
+.strip-pin-empty .tab-pin-placeholder {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+
+.strip-pin-empty .tab-pin-placeholder img,
+.strip-pin-empty .tab-pin-placeholder-letter {
+  width: 14px;
+  height: 14px;
+}
+
+@keyframes tab-pin-placeholder-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .loose-nav-tab.is-pin-source,

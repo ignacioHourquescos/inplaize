@@ -154,6 +154,8 @@ contextBridge.exposeInMainWorld('usualDesk', {
     }),
   looseNavReorderProfiles: (partitions) =>
     ipcRenderer.invoke('loose-nav-reorder-profiles', Array.isArray(partitions) ? partitions.map(String) : []),
+  looseNavSetRailShown: (keys) =>
+    ipcRenderer.invoke('loose-nav-set-rail-shown', Array.isArray(keys) ? keys.map(String) : null),
   looseNavCoverPage: (cover) => ipcRenderer.invoke('loose-nav-cover-page', cover === true),
   looseNavAddProfileOptions: () => ipcRenderer.invoke('loose-nav-add-profile-options'),
   looseNavAddProfile: (target) =>
@@ -291,7 +293,6 @@ contextBridge.exposeInMainWorld('usualDesk', {
   },
   setOnboardingActive: (on) => ipcRenderer.invoke('set-onboarding-active', on === true),
   setOnboardingHotkeyTrial: (on) => ipcRenderer.invoke('set-onboarding-hotkey-trial', on === true),
-  moveOnboardingCursor: (point) => ipcRenderer.invoke('onboarding-move-cursor', point),
   onOnboardingHotkeyPress: (callback) => {
     ipcRenderer.on('onboarding-hotkey-press', () => callback());
   },

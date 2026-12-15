@@ -53,8 +53,6 @@ const RedrawWindow = user32.func(
 );
 const MoveWindow = user32.func('int __stdcall MoveWindow(intptr hwnd, int x, int y, int w, int h, int repaint)');
 const PostMessageW = user32.func('int __stdcall PostMessageW(intptr hwnd, uint32 msg, uintptr wParam, intptr lParam)');
-const GetCursorPos = user32.func('int __stdcall GetCursorPos(_Out_ POINT *pt)');
-const SetCursorPos = user32.func('int __stdcall SetCursorPos(int x, int y)');
 const GetLastError = kernel32.func('uint32 __stdcall GetLastError()');
 const OpenProcess = kernel32.func('intptr __stdcall OpenProcess(uint32 access, int inherit, uint32 pid)');
 const CloseHandle = kernel32.func('int __stdcall CloseHandle(intptr handle)');
@@ -557,49 +555,6 @@ function unmaximize(hwnd) {
   if (IsIconic(hwnd) || IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
 }
 
-/** Animación del cursor en curso: una nueva reemplaza a la anterior. */
-let cursorGlide = null;
-
-/**
- * Desliza el cursor real hasta un punto, en píxeles físicos de pantalla.
- * Si el usuario agarra el mouse a mitad de camino, se suelta y no pelea.
- * @param {number} x
- * @param {number} y
- * @param {number} [durationMs]
- */
-function glideCursorTo(x, y, durationMs) {
-  if (cursorGlide) {
-    clearInterval(cursorGlide);
-    cursorGlide = null;
-  }
-  const from = {};
-  if (!GetCursorPos(from)) return;
-  const toX = Math.round(x);
-  const toY = Math.round(y);
-  const total = Math.max(60, Math.min(2000, Number(durationMs) || 600));
-  const startedAt = Date.now();
-  let last = { x: from.x, y: from.y };
-  cursorGlide = setInterval(() => {
-    const now = {};
-    if (!GetCursorPos(now) || Math.abs(now.x - last.x) > 24 || Math.abs(now.y - last.y) > 24) {
-      clearInterval(cursorGlide);
-      cursorGlide = null;
-      return;
-    }
-    const t = Math.min(1, (Date.now() - startedAt) / total);
-    const e = 1 - Math.pow(1 - t, 3);
-    last = {
-      x: Math.round(from.x + (toX - from.x) * e),
-      y: Math.round(from.y + (toY - from.y) * e),
-    };
-    SetCursorPos(last.x, last.y);
-    if (t >= 1) {
-      clearInterval(cursorGlide);
-      cursorGlide = null;
-    }
-  }, 8);
-}
-
 /**
  * @param {Electron.BrowserWindow} win
  * @returns {bigint}
@@ -636,6 +591,5 @@ module.exports = {
   restoreTopLevel,
   requestClose,
   getParent,
-  glideCursorTo,
   hwndFromBrowserWindow,
 };

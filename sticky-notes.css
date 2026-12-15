@@ -156,7 +156,7 @@
     0 1px 1px rgba(0, 0, 0, 0.08),
     0 12px 22px -4px rgba(0, 0, 0, 0.35),
     0 22px 32px -14px rgba(0, 0, 0, 0.32),
-    0 0 0 2px rgba(124, 108, 255, 0.35);
+    0 0 0 2px rgba(128, 134, 139, 0.35);
 }
 
 /* ---------------------------------------------------------------------------
@@ -280,7 +280,7 @@
 }
 
 .sticky-crumpled-ball:focus-visible {
-  outline: 2px solid #c4b5fd;
+  outline: 2px solid #dadce0;
   outline-offset: 4px;
   border-radius: 50%;
 }

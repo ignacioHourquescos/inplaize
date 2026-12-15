@@ -1,6 +1,6 @@
 /**
  * Riel de perfiles en la franja de ventanas web (web-shell / detached):
- * mismos iconos que en el dock, a la izquierda del divider violeta.
+ * mismos iconos que en el dock, a la izquierda del divider de acento.
  * Clic abre la navegación suelta con esa sesión en el dock.
  */
 (function initShellNavProfiles(global) {
@@ -163,6 +163,7 @@
       },
       editing,
     });
+    global.UsualDeskProfileRail?.adoptShown(state && state.railShown);
     const split = global.UsualDeskProfileRail
       ? global.UsualDeskProfileRail.pickVisible(rest, editing, editing ? undefined : 2)
       : { visible: rest, overflow: [] };

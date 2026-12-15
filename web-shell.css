@@ -316,7 +316,7 @@ body:has(#shortcut-browser:not([hidden]).is-tabs-forced) .shell-shortcut-cell {
 }
 
 .page-menu-btn:focus-visible {
-  outline: 2px solid var(--accent, #7c6cff);
+  outline: 2px solid var(--accent, #80868b);
   outline-offset: -2px;
 }
 

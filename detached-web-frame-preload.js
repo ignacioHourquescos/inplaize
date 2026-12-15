@@ -60,6 +60,8 @@ contextBridge.exposeInMainWorld('usualDeskDetached', {
       'loose-nav-reorder-profiles',
       Array.isArray(partitions) ? partitions.map(String) : [],
     ),
+  looseNavSetRailShown: (keys) =>
+    ipcRenderer.invoke('loose-nav-set-rail-shown', Array.isArray(keys) ? keys.map(String) : null),
   popupProfileRail: (payload) => ipcRenderer.invoke('profile-rail-popup', payload || {}),
   popupStripSearch: (payload) => ipcRenderer.invoke('strip-search-popup', payload || {}),
   onLooseNavState: (callback) => {

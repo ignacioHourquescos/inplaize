@@ -2726,7 +2726,7 @@ async function maybeStartOnboarding(force) {
   } catch {
     /* si falla, igualmente intentamos arrancar el wizard */
   }
-  if (fromInstaller && shortcuts.length > 0 && window.usualDesk.askAboutPreviousShortcuts) {
+  if (fromInstaller && window.usualDesk.askAboutPreviousShortcuts) {
     try {
       await window.usualDesk.askAboutPreviousShortcuts();
     } catch {
@@ -6368,6 +6368,7 @@ function renderLooseNavAccounts(state) {
     looseNavAccountBusy,
     looseNavProfilesEditMode,
     state.profileOrder || [],
+    state.railShown || null,
     counts,
     accounts,
     chrome,
@@ -6448,6 +6449,7 @@ function renderLooseNavAccounts(state) {
     onSubmit: (value) => quickSearchInProfile(value, primary && primary.partition),
     editing,
   });
+  window.UsualDeskProfileRail?.adoptShown(state.railShown);
   const split = window.UsualDeskProfileRail
     ? window.UsualDeskProfileRail.pickVisible(rest, editing, editing ? undefined : 2)
     : { visible: rest, overflow: [] };
@@ -7382,7 +7384,7 @@ function renderLooseNavBar(state) {
     window.InplaizeDocumentModal.syncWithBrowser();
   }
 
-  // El violeta de “seleccionado” vive en el perfil activo, no en un acceso.
+  // El acento de “seleccionado” vive en el perfil activo, no en un acceso.
   const looseSc = findLooseShortcut();
   looseNavActiveShortcutId = show && looseSc ? looseSc.id : null;
   shortcutsContainer?.querySelectorAll('.shortcut-card.loose-nav-active').forEach((c) => {

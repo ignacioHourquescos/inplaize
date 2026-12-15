@@ -3,7 +3,7 @@
 /**
  * Genera los iconos de la app (assets/icon.png + assets/icon.ico) a partir
  * del logo de inplaize definido como SVG (misma marca que .dock-home-logo-mark
- * en styles.css: gradiente violeta, cuadrado blanco interior y punto violeta).
+ * en styles.css: gradiente grafito, cuadrado blanco interior y punto gris).
  *
  * Uso: node scripts/generate-icons.js
  */
@@ -21,13 +21,13 @@ const LOGO_SVG = `
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#a78bfa"/>
-      <stop offset="1" stop-color="#6d28d9"/>
+      <stop offset="0" stop-color="#bdc1c6"/>
+      <stop offset="1" stop-color="#3c4043"/>
     </linearGradient>
   </defs>
   <rect x="0" y="0" width="256" height="256" rx="56" fill="url(#bg)"/>
   <rect x="74" y="74" width="108" height="108" rx="30" fill="rgba(255,255,255,0.95)"/>
-  <circle cx="128" cy="128" r="20" fill="#8b5cf6"/>
+  <circle cx="128" cy="128" r="20" fill="#5f6368"/>
 </svg>
 `;
 

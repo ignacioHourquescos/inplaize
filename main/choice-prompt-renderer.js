@@ -5,7 +5,7 @@ const PALETTE = [
   ['#fce7f3', '#be185d'],
   ['#ecfdf5', '#047857'],
   ['#fff7ed', '#c2410c'],
-  ['#f5f3ff', '#6d28d9'],
+  ['#f1f3f4', '#3c4043'],
   ['#eff6ff', '#1d4ed8'],
 ];
 

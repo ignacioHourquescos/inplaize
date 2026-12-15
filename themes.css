@@ -76,11 +76,11 @@ html[data-canvas-theme='light'][data-ui-theme] {
   --th-line: #33333d;
   --th-text: #e8e8ef;
   --th-muted: #c8c8d4;
-  --th-accent: #4f46e5;
-  --th-accent-2: #4338ca;
+  --th-accent: #5f6368;
+  --th-accent-2: #4a4d52;
   --secondary: #c8f542;
   --key-close: #ff9a9a;
-  --key-line: #a78bfa;
+  --key-line: #bdc1c6;
 }
 
 :is(html, .theme-preview)[data-ui-theme='midnight'] {
@@ -158,11 +158,11 @@ html[data-canvas-theme='light'][data-ui-theme] {
   --th-line: #e3e3ea;
   --th-text: #1f1f2b;
   --th-muted: #5a5a68;
-  --th-accent: #4f46e5;
-  --th-accent-2: #4338ca;
+  --th-accent: #3c4043;
+  --th-accent-2: #202124;
   --secondary: #854d0e;
   --key-close: #b91c1c;
-  --key-line: #7c3aed;
+  --key-line: #5f6368;
 }
 
 :is(html, .theme-preview)[data-ui-theme='sand'] {

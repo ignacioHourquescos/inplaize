@@ -45,7 +45,7 @@ body.is-focus-deck-expanded .focus-deck-compact-view {
   border-radius: 28px 28px 0 0;
   padding: 0;
   cursor: pointer;
-  background: linear-gradient(180deg, #818cf8 0%, #6366f1 40%, #4f46e5 100%);
+  background: linear-gradient(180deg, #bdc1c6 0%, #80868b 40%, #5f6368 100%);
   box-shadow:
     0 -2px 12px rgba(79, 70, 229, 0.35),
     inset 0 1px 0 rgba(255, 255, 255, 0.25);
@@ -194,7 +194,7 @@ body:not(.is-focus-deck-expanded) .focus-deck-expanded-view {
 
 .focus-deck-collapse:hover {
   background: rgba(79, 70, 229, 0.1);
-  color: var(--accent, #4f46e5);
+  color: var(--accent, #5f6368);
 }
 
 .focus-deck-dismiss {

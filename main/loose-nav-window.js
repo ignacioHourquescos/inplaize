@@ -256,6 +256,7 @@ function buildStatePayload() {
       avatar: browseProfiles.avatarFor(fallback),
     },
     profileOrder: browseProfiles.profileOrder(),
+    railShown: browseProfiles.railShown(),
   };
 }
 
@@ -1400,6 +1401,20 @@ function closeAndClearAll() {
   }
 }
 
+/** Empezar de cero: se cierran las pestañas y no vuelve ninguna en el próximo arranque. */
+function forgetSavedTabs() {
+  closeAndClearAll();
+  tabsRestored = true;
+  lastSavedTabsJson = '';
+  browseTabsStore.save(null);
+}
+
+/** @returns {number} pestañas guardadas de sesiones anteriores, sin contar las abiertas ahora */
+function savedTabCount() {
+  const saved = browseTabsStore.load();
+  return Object.values(saved.profiles).reduce((sum, entry) => sum + entry.tabs.length, 0);
+}
+
 function isModeActive() {
   return modeActive;
 }
@@ -1625,6 +1640,7 @@ function registerLooseNavIpc() {
     'loose-nav-find-stop',
     'loose-nav-remove-profile',
     'loose-nav-reorder-profiles',
+    'loose-nav-set-rail-shown',
     'loose-nav-add-profile-options',
     'loose-nav-add-profile',
     'loose-nav-cover-page',
@@ -1694,6 +1710,11 @@ function registerLooseNavIpc() {
   ipcMain.handle('loose-nav-remove-profile', (_e, payload) => removeProfile(payload));
   ipcMain.handle('loose-nav-cover-page', (_e, cover) => coverActivePage(cover === true));
   ipcMain.handle('loose-nav-reorder-profiles', (_e, partitions) => reorderProfiles(partitions));
+  ipcMain.handle('loose-nav-set-rail-shown', (_e, keys) => {
+    browseProfiles.setRailShown(Array.isArray(keys) ? keys.map((k) => String(k || '')) : null);
+    broadcastState();
+    return true;
+  });
   ipcMain.handle('loose-nav-add-profile-options', () => addProfileOptions());
   ipcMain.handle('loose-nav-add-profile', (_e, payload) => addProfile(payload));
 
@@ -1776,6 +1797,8 @@ module.exports = {
   isModeActive,
   hasAnyTabs,
   closeAndClearAll,
+  forgetSavedTabs,
+  savedTabCount,
   registerLooseNavIpc,
   configureHooks,
   setUrlPromptOpen,

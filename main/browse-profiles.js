@@ -37,6 +37,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/i;
  *   hidden: string[],
  *   hiddenChrome: string[],
  *   order: string[],
+ *   railShown: string[] | null,
  * }} Store
  */
 
@@ -81,7 +82,16 @@ let storeCache = null;
 function loadStore() {
   if (storeCache) return storeCache;
   /** @type {Store} */
-  let store = { chrome: [], chosenDefault: '', accounts: {}, custom: [], hidden: [], hiddenChrome: [], order: [] };
+  let store = {
+    chrome: [],
+    chosenDefault: '',
+    accounts: {},
+    custom: [],
+    hidden: [],
+    hiddenChrome: [],
+    order: [],
+    railShown: null,
+  };
   try {
     const raw = JSON.parse(fs.readFileSync(storePath(), 'utf-8'));
     store = {
@@ -95,6 +105,7 @@ function loadStore() {
       hidden: stringList(raw.hidden),
       hiddenChrome: stringList(raw.hiddenChrome),
       order: stringList(raw.order),
+      railShown: Array.isArray(raw.railShown) ? stringList(raw.railShown) : null,
     };
   } catch {
     /* primer uso */
@@ -652,6 +663,17 @@ function setProfileOrder(partitions) {
   saveStore({ ...loadStore(), order: stringList(partitions) });
 }
 
+/** Perfiles a la vista en la franja (iguales en todas las ventanas); null = los primeros por orden. */
+function railShown() {
+  const shown = loadStore().railShown;
+  return Array.isArray(shown) ? [...shown] : null;
+}
+
+/** @param {string[] | null} keys */
+function setRailShown(keys) {
+  saveStore({ ...loadStore(), railShown: Array.isArray(keys) ? stringList(keys) : null });
+}
+
 /**
  * Sesión vacía para iniciar sesión con otra cuenta de Google.
  * @returns {{ partition: string, url: string }}
@@ -805,6 +827,8 @@ module.exports = {
   registerImportedChromeProfile,
   profileOrder,
   setProfileOrder,
+  railShown,
+  setRailShown,
   createAccountPartition,
   removeProfile,
   hideChromeProfile,
